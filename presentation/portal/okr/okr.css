@@ -341,3 +341,27 @@ button.okr-metric:hover, button.okr-info-row:hover { background: #eef6f4; }
 .okr-goals-content .okr-goal-row-wrap { padding-inline:0; gap:6px; }
 .okr-goals-content .okr-kr-badge { white-space:nowrap; }
 .okr-goals-content .okr-kr-badge[aria-expanded="true"] svg { transform:rotate(180deg); }
+
+.okr-overview .okr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.okr-overview .okr-metric{background:#f8eded}
+.okr-overview .okr-metric:nth-child(2){background:#eaf5f2}
+.okr-overview .okr-metric span{font-size:14px}
+.okr-overview .okr-metric small{font-size:12px}
+.okr-overview-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start}
+.okr-comparison-chart{display:flex;gap:12px;list-style:none;margin:16px 0 0;padding:0}
+.okr-comparison-chart li{display:grid;grid-template-rows:148px auto;gap:8px;min-width:0;flex:1;text-align:center;font-size:12px}
+.okr-comparison-track{display:flex;align-items:end;justify-content:center;border-bottom:1px solid var(--okr-border);padding-top:22px}
+.okr-comparison-column{position:relative;width:75%;max-width:96px;background:#a9cedd;border-radius:6px 6px 0 0}
+.okr-comparison-column strong{position:absolute;bottom:100%;inset-inline:0;font-size:12px;white-space:nowrap}
+.okr-comparison-chart .is-current .okr-comparison-column{background:#25786c}
+.okr-comparison-chart .is-current>span{font-weight:700}
+.okr-axis-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(64px,110px) auto;align-items:center;gap:10px;text-align:start;width:100%;border:0;border-bottom:1px solid var(--okr-border);background:transparent;color:inherit;padding:12px 4px}
+.okr-axis-card small{display:block;margin-top:4px;color:var(--text-secondary)}
+.okr-axis-card .okr-progress{margin-bottom:3px}
+.okr-axis-card>svg{grid-column:3}
+.okr-axis-card:hover{background:#eef6f4}
+.okr-followups .okr-view-toggle{width:fit-content;margin-bottom:14px}
+.okr-followup-progress,.okr-followup-actions{display:flex;align-items:center;gap:8px}
+.okr-followup-progress .okr-progress{min-width:48px;flex:1}
+.okr-followup-actions{flex-wrap:wrap}
+@media(max-width:760px){.okr-overview-grid{grid-template-columns:minmax(0,1fr)}}
