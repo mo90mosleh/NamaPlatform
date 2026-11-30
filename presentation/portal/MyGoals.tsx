@@ -2,6 +2,13 @@ import {Target} from 'lucide-react';
 import {keyResultProgress, number, objectiveProgress} from './okr/model';
 import type {Data} from './types';
 
+function GoalProgress({value, label}: {value: number; label: string}) {
+  return <span className="dashboard-goal-progress">
+    <progress max={100} value={value} aria-label={label}/>
+    <b>{number.format(value)}٪</b>
+  </span>;
+}
+
 export function MyGoals({data}: {data: Data}) {
   const portfolio = data.myGoals;
   const cycle = portfolio?.cycles[0];
@@ -27,11 +34,11 @@ export function MyGoals({data}: {data: Data}) {
         if (!goals.length) return null;
         const items = <ul>{goals.map(goal=><li key={goal.id}>
           <details className="dashboard-goal"><summary>
-            <span>{goal.title}</span><b>{number.format(objectiveProgress(portfolio,goal.id))}٪</b>
+            <span>{goal.title}</span><GoalProgress value={objectiveProgress(portfolio,goal.id)} label={'پیشرفت هدف ' + goal.title}/>
           </summary>
             {portfolio.keyResults.some(result=>result.objectiveId===goal.id) ?
               <ul>{portfolio.keyResults.filter(result=>result.objectiveId===goal.id).map(result=><li key={result.id}>
-                <span>{result.title}</span><b>{number.format(keyResultProgress(result))}٪</b>
+                <span>{result.title}</span><GoalProgress value={keyResultProgress(result)} label={'پیشرفت نتیجهٔ کلیدی ' + result.title}/>
               </li>)}</ul> : <p>نتیجهٔ کلیدی ثبت نشده.</p>}
           </details>
         </li>)}</ul>;

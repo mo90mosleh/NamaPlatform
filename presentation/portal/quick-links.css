@@ -103,6 +103,8 @@
 .dashboard-goal-groups h3 { font-size: 0.9rem; margin-block: 10px 3px; }
 .dashboard-goal-groups ul { list-style: none; padding: 0; margin: 0; }
 .dashboard-goal-group > summary, .dashboard-goal > summary { cursor: pointer; padding: 8px; border-bottom: 1px solid var(--line); }
-.dashboard-goal summary b { float: left; margin-inline-start: 10px; }
+.dashboard-goal summary .dashboard-goal-progress { float: left; margin-inline-start: 10px; }
 .dashboard-goal li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 16px; }
-.dashboard-goal li b { white-space: nowrap; }
+.dashboard-goal-progress { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.dashboard-goal-progress progress { width: clamp(42px, 10vw, 105px); height: 7px; accent-color: var(--brand, #116a65); }
+.dashboard-goal-progress b { min-width: 3ch; text-align: end; }
