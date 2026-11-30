@@ -228,7 +228,7 @@
 
 
 /* Chronological OKR status: progress bars keep their independent red/yellow/green bands. */
-.okr-workspace .okr-status.is-neutral{background:#f0f2f5;color:#687787}
+.okr-status.is-neutral{background:#f0f2f5;color:#687787}
 .okr-workspace .okr-pace-detail{font-size:11px;line-height:1.85;color:var(--text-secondary,var(--okr-muted))}
 .okr-workspace .okr-pace-detail b{color:var(--ink);font-variant-numeric:tabular-nums}
 .okr-workspace .okr-card-expected{font-size:10px;line-height:1.6;color:var(--text-secondary,var(--okr-muted))}

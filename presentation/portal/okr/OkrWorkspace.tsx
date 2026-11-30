@@ -1,3 +1,4 @@
+import {ObjectiveStatus as Status} from './ObjectiveStatus';
 import {Fragment} from 'react';
 import {Modal} from '../Modal';
 import{useEffect,useMemo,useRef,useState,type FormEvent}from'react';
@@ -5,7 +6,7 @@ import{Target,Network,LayoutList,Table2,ChartNoAxesCombined,Plus,CalendarDays,Ch
 import type{Data}from'../types';
 import{config}from'../api';
 import{Link,go,routeQuery}from'../ui';
-import{sampleAutumn1405}from'./sample';
+import {saveDemoOkr} from '../demo-access';
 import {loadPortfolio} from './portfolio-storage';
 import{isoToJalaliInput,suggestCycleDates,validateCycleRange}from'./persian-cycle-dates';
 import{activeObjectives,strategicPillars,keyResultProgress,number,objectivePace,objectiveProgress,paceStatusLabels,progressBand,registerCheckIn,withKeyResult,withObjective,type OkrPortfolio,type OkrObjective,type OkrPaceStatus,type OkrKeyResult}from'./model';
@@ -35,10 +36,9 @@ const paceExplanation:Record<OkrPaceStatus,string>={
  NOT_STARTED:'تاریخ شروع دوره هنوز نرسیده است',
  NO_DATA:'دادهٔ کافی برای سنجش پیشرفت ثبت نشده است',
 };
-function Status({value}:{value:OkrPaceStatus}){const tone=value==='ON_TRACK'?'is-good':value==='AT_RISK'?'is-risk':value==='OFF_TRACK'?'is-bad':'is-neutral';return <span className={'okr-status '+tone} title="وضعیت خودکار بر اساس پیشرفت و زمان سپری‌شده از دوره">{paceStatusLabels[value]}</span>;}
 function Progress({value}:{value:number}){const band=progressBand(value);return <div className={'okr-progress okr-progress-'+band} role="progressbar" aria-label="درصد پیشرفت" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><span style={{width:value+'%'}}/></div>;}
 export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string}){
- const [portfolio,setPortfolio]=useState<OkrPortfolio>(()=>loadPortfolio(data.organization.id,data.organization.name,data.user.role==='ADMIN'));
+ const [portfolio,setPortfolio]=useState<OkrPortfolio>(()=>loadPortfolio(data));
  const linkedObjective=portfolio.objectives.find(goal=>goal.id===objectiveId);
  const [activeCycle,setActiveCycle]=useState(()=>linkedObjective?.cycleId??portfolio.cycles.find(c=>c.status==='ACTIVE')?.id??portfolio.cycles[0]?.id??'');
  const canEdit=data.user.role==='ADMIN';
@@ -126,10 +126,10 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   const suggestion=suggestCycleDates(cycleDraft.title);
   if(suggestion)setCycleDraft(prev=>({...prev,start:suggestion.start,end:suggestion.end,editedStart:false,editedEnd:false}));
  };
- const write=(next:OkrPortfolio,message:string)=>{
+ const write=async(next:OkrPortfolio,message:string)=>{
   if(!canEdit)return false;
-  try{localStorage.setItem('nama-okr-workspace-v1:'+data.organization.id,JSON.stringify(next));}
-  catch{setError('ذخیرهٔ تغییرات OKR در مرورگر ممکن نیست.');return false;}
+  try{if(config.demoManagement)await saveDemoOkr(next);else localStorage.setItem('nama-okr-workspace-v1:'+data.organization.id,JSON.stringify(next));}
+  catch{setError('ذخیرهٔ تغییرات OKR انجام نشد.');return false;}
   setPortfolio(next);setFeedback(message);setError('');return true;
  };
  const cycleDateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'short',day:'numeric'});
@@ -138,23 +138,23 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const pillars=strategicPillars(portfolio);
  const activePillars=pillars.filter(axis=>axis.active);
  const cyclePillars=pillars.filter(axis=>axis.active||objectives.some(goal=>goal.pillar===axis.name));
- function addPillar(event:FormEvent<HTMLFormElement>){
+ async function addPillar(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
   if(!canEdit)return;
   const formElement=event.currentTarget;
   const name=String(new FormData(formElement).get('pillarName')??'').trim().replace(/\s+/g,' ');
   if(!name||name.length>80){setError('نام محور باید بین ۱ تا ۸۰ کاراکتر باشد.');return;}
   if(pillars.some(axis=>axis.name===name)){setError('محوری با این نام وجود دارد.');return;}
-  if(write({...portfolio,pillars:[...pillars,{name,active:true}]},'محور استراتژیک اضافه شد.'))formElement.reset();
+  if(await write({...portfolio,pillars:[...pillars,{name,active:true}]},'محور استراتژیک اضافه شد.'))formElement.reset();
  }
- function togglePillar(name:string,active:boolean){
-  const saved=write({...portfolio,pillars:pillars.map(axis=>axis.name===name?{...axis,active}:axis)},
+ async function togglePillar(name:string,active:boolean){
+  const saved=await write({...portfolio,pillars:pillars.map(axis=>axis.name===name?{...axis,active}:axis)},
    active?'محور استراتژیک فعال شد.':'محور استراتژیک غیرفعال شد.');
   if(saved&&!active&&!objectives.some(goal=>goal.pillar===name))setSelectedPillars(previous=>previous.filter(item=>item!==name));
  }
 
  const filtered=objectives.filter(g=>(!selectedPillars.length||selectedPillars.includes(g.pillar))&&(scope==='ALL'||g.level===scope)&&(!search.trim()||(g.title+' '+g.code+' '+owner(g)).includes(search.trim())));
- function saveForm(e:FormEvent<HTMLFormElement>){
+ async function saveForm(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   if(!canEdit)return;
   const values=new FormData(e.currentTarget);
@@ -162,7 +162,7 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
    if(form==='checkin'){
     const value=Number(values.get('value'));
     const next=registerCheckIn(portfolio,{keyResultId:draft.keyResultId??'',value,note:String(values.get('note')??'')},actionTime());
-    if(write(next,'پیشرفت ذخیره شد.'))setForm(null);return;
+    if(await write(next,'پیشرفت ذخیره شد.'))setForm(null);return;
    }
    if(form==='cycle'){
     const title=cycleDraft.title.trim();
@@ -172,10 +172,10 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
     if(draft.cycleId){
      const existing=portfolio.cycles.find(c=>c.id===draft.cycleId);
      if(!existing)throw Error('دوره برای ویرایش پیدا نشد.');
-     if(!write({...portfolio,cycles:portfolio.cycles.map(c=>c.id===draft.cycleId?{...c,title,startDate,endDate}:c)},'نام و تاریخ‌های دوره ذخیره شد.'))return;
+     if(!await write({...portfolio,cycles:portfolio.cycles.map(c=>c.id===draft.cycleId?{...c,title,startDate,endDate}:c)},'نام و تاریخ‌های دوره ذخیره شد.'))return;
     }else{
      const id='cycle-'+Date.now();
-     if(!write({...portfolio,cycles:[...portfolio.cycles,{id,title,status:'PLANNING' as const,startDate,endDate}]},'دوره جدید با بازه زمانی شمسی ثبت شد.'))return;
+     if(!await write({...portfolio,cycles:[...portfolio.cycles,{id,title,status:'PLANNING' as const,startDate,endDate}]},'دوره جدید با بازه زمانی شمسی ثبت شد.'))return;
      setActiveCycle(id);
     }
     setForm(null);return;
@@ -190,7 +190,7 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
     const objectivePillar=String(values.get('pillar')??'');
     if(!activePillars.some(axis=>axis.name===objectivePillar))throw Error('یک محور استراتژیک فعال انتخاب کنید.');
     const objective:OkrObjective={id:'obj-'+Date.now(),code:'O-'+String(Date.now()).slice(-5),title,description:String(values.get('description')??'').slice(0,500),cycleId:cycle.id,parentId,level,ownerUnitId,pillar:objectivePillar,confidence:'ON_TRACK'};
-    if(write(withObjective(portfolio,objective),'هدف جدید اضافه شد.')){setForm(null);open(objective.id);}return;
+    if(await write(withObjective(portfolio,objective),'هدف جدید اضافه شد.')){setForm(null);open(objective.id);}return;
    }
    if(form==='kr'){
     const title=String(values.get('title')??'').trim();
@@ -199,11 +199,11 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
     if(!Number.isFinite(baseline)||!Number.isFinite(target)||baseline===target)throw Error('مقدار مبنا و هدف باید عددی و متفاوت باشند.');
     const kpiId=String(values.get('kpiId')??'')||null;
     const kr:OkrKeyResult={id:'kr-'+Date.now(),objectiveId:draft.objectiveId??'',title,baseline,target,current:baseline,unit:String(values.get('unit')??'').trim().slice(0,25),kpiId,weight:1};
-    if(write(withKeyResult(portfolio,kr),'نتیجه کلیدی اضافه شد.'))setForm(null);return;
+    if(await write(withKeyResult(portfolio,kr),'نتیجه کلیدی اضافه شد.'))setForm(null);return;
    }
   }catch(err){setError(err instanceof Error?err.message:'ذخیره انجام نشد.');}
  }
- function resetDemo(){if(!canEdit||!demo)return;if(!window.confirm('تغییرات داده‌های نمونه OKR بازنشانی شود؟'))return;const next=sampleAutumn1405();if(!write(next,'اطلاعات نمونه پاییز ۱۴۰۵ بازنشانی شد.'))return;setSelectedPillars([]);setActiveCycle('1405-fall');setSelectedId(null);}
+ async function resetDemo(){if(!canEdit||!demo||!data.okr?.initial)return;if(!window.confirm('تغییرات داده‌های نمونه OKR بازنشانی شود؟'))return;const next=data.okr.initial;if(!await write(next,'اطلاعات نمونه پاییز ۱۴۰۵ بازنشانی شد.'))return;setSelectedPillars([]);setActiveCycle('1405-fall');setSelectedId(null);}
  const statusGroups=overviewStatuses.map(status=>({
   status,
   goals:objectives.filter(goal=>pace(goal).status===status),

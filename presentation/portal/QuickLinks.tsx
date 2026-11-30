@@ -1,3 +1,4 @@
+import {useDemoPreference} from './demo-preferences';
 import {useState, type FormEvent} from 'react';
 import {Link2, ChartNoAxesCombined, ClipboardList, Plus, Target, Search, Trash2} from 'lucide-react';
 import {config} from './api';
@@ -29,19 +30,21 @@ function externalUrl(value: string) {
   } catch { return ''; }
 }
 
+function parseShortcuts(value: unknown, defaults: Shortcut[]): Shortcut[] {
+  return Array.isArray(value) ? value.filter((item): item is Shortcut =>
+    item && kinds.includes(item.kind) && typeof item.id === 'string') : defaults;
+}
+
 function loadShortcuts(key: string, defaults: Shortcut[]): Shortcut[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (Array.isArray(value)) {
-      return value.filter((item): item is Shortcut =>
-        item && kinds.includes(item.kind) && typeof item.id === 'string');
-    }
+    return parseShortcuts(value, defaults);
   } catch {/* Browser storage unavailable. */}
   return defaults;
 }
 
 export function QuickLinks({data}: {data: Data}) {
-  const portfolio = loadPortfolio(data.organization.id, data.organization.name, data.user.role === 'ADMIN');
+  const portfolio = loadPortfolio(data);
   const destinations: Record<Kind, Destination[]> = {
     url: [],
     process: data.nodes.filter(node => node.kind === 'PROCESS'),
@@ -49,18 +52,20 @@ export function QuickLinks({data}: {data: Data}) {
     objective: portfolio.objectives.map(goal => ({id: goal.id, name: goal.title})),
     powerBi: availablePowerBiReports(data),
   };
-  const owner = data.user.email.trim().toLowerCase() || (config.demoManagement ? 'demo-browser' : data.user.name);
+  const owner = (data.user.personId || data.user.email).trim().toLowerCase() || (config.demoManagement ? 'demo-browser' : data.user.name);
   const key = 'nama-quick-links-v1:' + JSON.stringify([data.organization.id, owner]);
   const defaults = config.demoManagement
     ? kinds.flatMap(kind => destinations[kind][0] ? [{kind, id: destinations[kind][0].id}] : [])
     : [];
-  return <QuickLinkList key={key} storageKey={key} defaults={defaults} destinations={destinations}/>;
+  return <QuickLinkList key={key} storageKey={key} personId={data.user.personId} defaults={defaults} destinations={destinations}/>;
 }
 
-function QuickLinkList({storageKey, defaults, destinations}: {
-  storageKey: string; defaults: Shortcut[]; destinations: Record<Kind, Destination[]>;
+function QuickLinkList({storageKey, personId, defaults, destinations}: {
+  storageKey: string; personId?: string; defaults: Shortcut[]; destinations: Record<Kind, Destination[]>;
 }) {
-  const [links, setLinks] = useState(() => loadShortcuts(storageKey, defaults));
+  const [localLinks, setLinks] = useState(() => personId ? defaults : loadShortcuts(storageKey, defaults));
+  const preference = useDemoPreference<Shortcut>(personId, 'quick-links', value=>parseShortcuts(value, defaults));
+  const links = personId ? preference.value ?? defaults : localLinks;
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<Kind>('process');
   const [id, setId] = useState('');
@@ -75,7 +80,8 @@ function QuickLinkList({storageKey, defaults, destinations}: {
   const matches = choices.filter(item => normalizeSearch(item.name).includes(normalizeSearch(query)));
   const picked = choices.find(item => item.id === id);
 
-  function save(next: Shortcut[]) {
+  async function save(next: Shortcut[]) {
+    if (personId) return preference.save(next);
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
       setLinks(next);
@@ -87,7 +93,7 @@ function QuickLinkList({storageKey, defaults, destinations}: {
     }
   }
 
-  function add(event: FormEvent<HTMLFormElement>) {
+  async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const target = kind==='url' ? externalUrl(url) : picked?.id;
     if (!target || (kind==='url' && !title.trim())) {
@@ -98,7 +104,7 @@ function QuickLinkList({storageKey, defaults, destinations}: {
       setError('این لینک از قبل ثبت شده است.');
       return;
     }
-    if (save([...links, {kind, id:target, title:title.trim() || undefined}])) {
+    if (await save([...links, {kind, id:target, title:title.trim() || undefined}])) {
       setId('');
       setQuery('');
       setTitle('');
@@ -111,7 +117,7 @@ function QuickLinkList({storageKey, defaults, destinations}: {
     <header className="quick-links-heading">
       <h2 id="quick-links-title">لینک‌های سریع</h2>
       <button type="button" className="secondary quick-link-add" aria-expanded={adding} aria-controls={adding ? 'quick-link-form' : undefined}
-        onClick={() => setAdding(!adding)}><Plus size={16}/>افزودن لینک</button>
+        disabled={preference.disabled} onClick={() => setAdding(!adding)}><Plus size={16}/>افزودن لینک</button>
     </header>
     {adding && <form id="quick-link-form" className="quick-link-form" onSubmit={add}>
       <label>نوع لینک<select value={kind} onChange={event => {setKind(event.target.value as Kind);setId('');setQuery('');setSearchOpen(false);}}>
@@ -130,10 +136,11 @@ function QuickLinkList({storageKey, defaults, destinations}: {
         </div>}
       </div>}
       <label>عنوان کارت<input maxLength={120} value={title} onChange={e=>setTitle(e.target.value)} required={kind==='url'} placeholder={picked?.name}/></label>
-      <button className="primary" disabled={kind==='url'?!url.trim()||!title.trim():!id}>ذخیره لینک</button>
+      <button className="primary" disabled={preference.disabled || (kind==='url'?!url.trim()||!title.trim():!id)}>ذخیره لینک</button>
     </form>}
-    {error && <p className="alert error" role="alert">{error}</p>}
-    {links.length ? <ul className="quick-link-grid">{links.map(link => {
+    {(error || preference.error) && <p className="alert error" role="alert">{error || preference.error}</p>}
+    {links.some(link=>link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id))
+      ? <ul className="quick-link-grid">{links.filter(link=>link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id)).map(link => {
       const type = types[link.kind];
       const Icon = type.icon;
       const item = destinations[link.kind].find(destination => destination.id === link.id);
@@ -147,13 +154,13 @@ function QuickLinkList({storageKey, defaults, destinations}: {
           item ? <Link className="quick-link-target" to={type.route + encodeURIComponent(link.id)}>{content}</Link>
           : <span className="quick-link-target">{content}</span>}
         <button type="button" className="icon-button" aria-label={'حذف لینک ' + label}
-          title="حذف لینک" onClick={() => setRemove(link)}><Trash2 size={15}/></button>
+          title="حذف لینک" disabled={preference.disabled} onClick={() => setRemove(link)}><Trash2 size={15}/></button>
       </li>;
     })}</ul> : <p className="empty-inline">هنوز لینک سریعی اضافه نکرده‌اید.</p>}
     {remove&&<Modal className="quick-link-confirm panel" label="حذف لینک سریع" onClose={()=>setRemove(null)}>
       <h2>این لینک سریع حذف شود؟</h2>
       <div className="quick-link-confirm-actions"><button autoFocus type="button" className="secondary" onClick={()=>setRemove(null)}>انصراف</button>
-      <button type="button" className="primary" onClick={()=>{if(save(links.filter(link=>link!==remove)))setRemove(null);}}>حذف لینک</button></div>
+      <button type="button" className="primary" disabled={preference.disabled} onClick={async ()=>{if(await save(links.filter(link=>link!==remove)))setRemove(null);}}>حذف لینک</button></div>
     </Modal>}
   </section>;
 }
