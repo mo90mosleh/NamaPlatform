@@ -1,4 +1,4 @@
-import{build}from'esbuild';import{createHash}from'node:crypto';import{readFile,writeFile,mkdir,cp}from'node:fs/promises';
+import{build}from'esbuild';import{createHash}from'node:crypto';import{readFile,writeFile,mkdir,cp,rm}from'node:fs/promises';
 const result=await build({entryPoints:['portal/main.tsx'],bundle:true,minify:true,write:false,outfile:'portal.js',format:'iife',platform:'browser',target:'es2022',jsx:'automatic',loader:{'.woff2':'dataurl','.png':'dataurl','.jpg':'dataurl','.webp':'dataurl'},define:{'process.env.NODE_ENV':'"production"'}});
 const js=result.outputFiles.find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script');const css=result.outputFiles.find(f=>f.path.endsWith('.css')).text;
 
@@ -45,10 +45,10 @@ collectModules(publicEntry[0]);
 const moduleHints=[...initialModules].filter(path=>publicBuild.metafile.outputs[path]?.bytes>0).map(path=>'<link rel="modulepreload" href="'+publicHref(path)+'">').join('');
 
 
-const snapshot=true;
+const snapshot=false;
 const demoConfig=JSON.parse(await readFile('pages-config.json','utf8'));
 function html(mode){
- const cfg=mode==='public'?{...demoConfig,mode,adminUrl:'',snapshotPath:'./nama-demo.json',feedbackEnabled:false,demoManagement:true}:{mode,adminUrl:'/login'};
+ const cfg=mode==='public'?{...demoConfig,mode,adminUrl:'',feedbackEnabled:false,demoManagement:true}:{mode,adminUrl:'/login'};
  const styles=mode==='public'?moduleHints+(snapshot?'<link rel="preload" href="./nama-demo.json" as="fetch" type="application/json" crossorigin>':'')+'<link rel="stylesheet" href="'+publicCssHref+'">':'<style>'+css+'</style>';
  const scripts=mode==='public'?'<script type="module" src="'+publicJsHref+'"></script>':'<script>'+js+'</script>';
  return '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#bd2739"><title>نما | مدیریت سازمان و عملکرد</title>'+styles+'</head><body><div id="app"></div><script>window.__ORGDEMO_HASH_ROUTING__='+(mode==='public')+';window.__PORTAL_CONFIG__='+JSON.stringify(cfg)+';</script>'+scripts+'</body></html>';
@@ -62,5 +62,5 @@ await writeFile('pages/.nojekyll','');
 for(const file of ['favicon.svg','favicon.ico','apple-touch-icon.png']) await cp('portal/assets/'+file,'pages/'+file);
 await cp('portal/assets/OFL.txt','pages/FONT-LICENSE.txt');
 await cp('data/APQC-ATTRIBUTION.txt','pages/APQC-ATTRIBUTION.txt');
-await cp('data/nama-demo.json','pages/nama-demo.json');
+await rm('pages/nama-demo.json',{force:true});
 await import('./build-licenses.mjs');

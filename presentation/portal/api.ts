@@ -1,6 +1,6 @@
 import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
 import {loadDemoPerson} from './DemoAccounts';
-import {refreshDemoAdmin} from './demo-auth';
+import {demoAuth, refreshDemoAdmin, VIEWER_EMAIL} from './demo-auth';
 import{applyDemoEdits,updateDemoData}from'./demo-store';
 import{loadLivePages,mutatePages}from'./pages-store';
 import type{Data,Config}from './types';
@@ -27,8 +27,22 @@ async function loadDemo(data: Data) {
  return {...scoped, okr, myGoals};
 }
 
+export async function loadSignedInDemo(): Promise<Data | null> {
+ await refreshDemoAdmin();
+ const {data:{session}}=await demoAuth.auth.getSession();
+ if (!session) return null;
+ const claim=await demoAuth.rpc('nama_demo_claim_account');
+ if (claim.error) throw claim.error;
+ const response=await demoAuth.rpc('nama_demo_authenticated_snapshot');
+ if (response.error) throw response.error;
+ if (!response.data?.organization?.id) return null;
+ const source=normalize(response.data);
+ source.user={name:'مشاهده‌گر دمو',role:'VIEWER',email:session.user.email===VIEWER_EMAIL?VIEWER_EMAIL:''};
+ return loadDemo(source);
+}
+
 export async function loadData():Promise<Data>{
- if(config.demoManagement)await refreshDemoAdmin();
+ if(config.demoManagement){const data=await loadSignedInDemo();if(!data)throw Error('ورود به حساب لازم است.');return data;}
  if(config.authEnabled){try{return normalize(await loadLivePages());}catch{if(!config.snapshotPath)throw Error('اتصال به اطلاعات زنده انجام نشد.');const r=await fetch(config.snapshotPath,{cache:'default',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('اطلاعات در دسترس نیست.');const d=normalize(await r.json());d.user={name:'مشاهده‌گر',email:'',role:'VIEWER'};d.dataSource='snapshot';d.syncWarning='اتصال به اطلاعات زنده برقرار نیست؛ نسخهٔ ذخیره‌شده نمایش داده می‌شود و ویرایش غیرفعال است.';return d;}}
  if(config.snapshotPath&&config.url&&config.publishableKey){
   try {

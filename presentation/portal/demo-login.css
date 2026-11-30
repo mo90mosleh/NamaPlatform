@@ -1,0 +1,17 @@
+.demo-login-page { min-height: 100dvh; display: grid; align-content: center; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; width: min(1120px, 100%); margin: auto; padding: 24px; }
+.demo-login-form { background: white; border-radius: 20px; padding: clamp(24px, 5vw, 64px); align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.demo-login-logos { display: flex; align-items: center; justify-content: center; gap: 22px; margin-block-end: 30px; }
+.demo-login-logos img { width: min(34%, 130px); height: 55px; object-fit: contain; }
+.demo-login-form form { display: grid; gap: 14px; }
+.demo-login-form label { display: grid; gap: 6px; }
+.demo-login-form input { width: 100%; }
+.demo-login-form form > button { width: 100%; }
+.demo-login-form > .text-button { align-self: start; margin-block-start: 10px; }
+.demo-password-field { position: relative; }
+.demo-password-field input { padding-left: 42px; }
+.demo-password-field .icon-button { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); }
+.demo-login-page .dashboard-tour { height: auto; min-height: 380px; }
+@media (max-width: 760px) {
+  .demo-login-page { grid-template-columns: minmax(0, 1fr); max-width: 520px; gap: 12px; padding: 12px; }
+  .demo-login-page .dashboard-tour { min-height: 200px; }
+}

@@ -1,4 +1,4 @@
-import {demoAuth} from './demo-auth';
+import {demoAuth, VIEWER_EMAIL} from './demo-auth';
 import {sampleGovernance} from './process-governance';
 import {withDemoSamples} from './demo-samples';
 import {portfolioIsValid, type OkrPortfolio} from './okr/model';
@@ -10,9 +10,9 @@ export type MyGoals = OkrPortfolio & {wholeOrg: boolean; unitIds: string[]};
 export type AccessRow = PositionAccess & {position_id: string};
 
 export const mayViewOkr = (data: Data) => !window.__PORTAL_CONFIG__.demoManagement ||
-  data.user.role === 'ADMIN' || Boolean(data.access?.view_okr);
+  data.user.role === 'ADMIN' || data.user.email === VIEWER_EMAIL || Boolean(data.access?.view_okr);
 export const mayViewReports = (data: Data) => !window.__PORTAL_CONFIG__.demoManagement ||
-  data.user.role === 'ADMIN' || Boolean(data.access?.view_reports);
+  data.user.role === 'ADMIN' || data.user.email === VIEWER_EMAIL || Boolean(data.access?.view_reports);
 
 export async function loadDemoAccess(data: Data, source: Data): Promise<Data> {
   if (data.user.role === 'ADMIN' || !data.user.personId) return data;
