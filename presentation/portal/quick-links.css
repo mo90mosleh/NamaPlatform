@@ -94,3 +94,15 @@
 
 
 .dashboard-clock { display:inline-flex; align-items:center; gap:5px; padding-inline-start:8px; border-inline-start:1px solid #d5e3ef; font-variant-numeric:tabular-nums; }
+
+.dashboard-widgets-single { grid-template-columns: minmax(0, 1fr); }
+.dashboard-my-goals { min-width: 0; padding: 14px; }
+.dashboard-my-goals header h2 { display: flex; align-items: center; gap: 7px; margin-block-end: 4px; }
+.dashboard-my-goals header p { margin-block: 0 10px; }
+.dashboard-goal-groups { max-height: 270px; overflow: auto; }
+.dashboard-goal-groups h3 { font-size: 0.9rem; margin-block: 10px 3px; }
+.dashboard-goal-groups ul { list-style: none; padding: 0; margin: 0; }
+.dashboard-goal-group > summary, .dashboard-goal > summary { cursor: pointer; padding: 8px; border-bottom: 1px solid var(--line); }
+.dashboard-goal summary b { float: left; margin-inline-start: 10px; }
+.dashboard-goal li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 16px; }
+.dashboard-goal li b { white-space: nowrap; }

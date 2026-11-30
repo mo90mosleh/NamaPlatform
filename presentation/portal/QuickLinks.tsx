@@ -44,7 +44,7 @@ function loadShortcuts(key: string, defaults: Shortcut[]): Shortcut[] {
 }
 
 export function QuickLinks({data}: {data: Data}) {
-  const portfolio = loadPortfolio(data.organization.id, data.organization.name, data.user.role === 'ADMIN');
+  const portfolio = loadPortfolio(data);
   const destinations: Record<Kind, Destination[]> = {
     url: [],
     process: data.nodes.filter(node => node.kind === 'PROCESS'),
@@ -139,7 +139,8 @@ function QuickLinkList({storageKey, personId, defaults, destinations}: {
       <button className="primary" disabled={preference.disabled || (kind==='url'?!url.trim()||!title.trim():!id)}>ذخیره لینک</button>
     </form>}
     {(error || preference.error) && <p className="alert error" role="alert">{error || preference.error}</p>}
-    {links.length ? <ul className="quick-link-grid">{links.map(link => {
+    {links.some(link=>link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id))
+      ? <ul className="quick-link-grid">{links.filter(link=>link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id)).map(link => {
       const type = types[link.kind];
       const Icon = type.icon;
       const item = destinations[link.kind].find(destination => destination.id === link.id);

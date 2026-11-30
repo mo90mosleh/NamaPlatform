@@ -1,3 +1,4 @@
+import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
 import {loadDemoPerson} from './DemoAccounts';
 import {refreshDemoAdmin} from './demo-auth';
 import{applyDemoEdits,updateDemoData}from'./demo-store';
@@ -16,6 +17,16 @@ export async function loadInitialSnapshot():Promise<Data|null>{
  d.syncWarning='نسخه ذخیره‌شده نمایش داده می‌شود؛ دریافت اطلاعات زنده در پس‌زمینه ادامه دارد.';
  return d;
 }
+async function loadDemo(data: Data) {
+ const person = await loadDemoPerson(applyDemoEdits(data));
+ const scoped = await loadDemoAccess(person, data);
+ const [okr, myGoals] = await Promise.all([
+  mayViewOkr(scoped) ? readDemoOkr().catch(()=>undefined) : undefined,
+  scoped.user.personId ? readMyGoals().catch(()=>undefined) : undefined,
+ ]);
+ return {...scoped, okr, myGoals};
+}
+
 export async function loadData():Promise<Data>{
  if(config.demoManagement)await refreshDemoAdmin();
  if(config.authEnabled){try{return normalize(await loadLivePages());}catch{if(!config.snapshotPath)throw Error('اتصال به اطلاعات زنده انجام نشد.');const r=await fetch(config.snapshotPath,{cache:'default',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('اطلاعات در دسترس نیست.');const d=normalize(await r.json());d.user={name:'مشاهده‌گر',email:'',role:'VIEWER'};d.dataSource='snapshot';d.syncWarning='اتصال به اطلاعات زنده برقرار نیست؛ نسخهٔ ذخیره‌شده نمایش داده می‌شود و ویرایش غیرفعال است.';return d;}}
@@ -24,11 +35,11 @@ export async function loadData():Promise<Data>{
    const response=await fetch(config.url+'/rest/v1/nama_demo_snapshot?select=data&id=eq.1',{headers:{apikey:config.publishableKey},signal:AbortSignal.timeout(6000)});
    if(response.ok){
     const [row]=await response.json();
-    if(row?.data?.organization?.id){const data=normalize(row.data);return config.demoManagement?loadDemoPerson(applyDemoEdits(data)):data;}
+    if(row?.data?.organization?.id){const data=normalize(row.data);return config.demoManagement?loadDemo(data):data;}
    }
   }catch{/* The packaged demo remains available offline. */}
  }
- if(config.snapshotPath){const r=await fetch(config.snapshotPath,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('دریافت فایل اطلاعات انجام نشد. دوباره تلاش کنید.');const data=normalize(await r.json());return config.demoManagement?loadDemoPerson(applyDemoEdits(data)):data;}
+ if(config.snapshotPath){const r=await fetch(config.snapshotPath,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('دریافت فایل اطلاعات انجام نشد. دوباره تلاش کنید.');const data=normalize(await r.json());return config.demoManagement?loadDemo(data):data;}
  if(config.mode==='private'){const r=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(25000)});const v=await r.json();if(!r.ok)throw Error(v.error||'دریافت اطلاعات انجام نشد.');return normalize(v);}
  const cfg=config as Required<Config>;
  const get=async(table:string,query:string)=>{const r=await fetch(cfg.url+'/rest/v1/'+table+'?'+query,{headers:{apikey:cfg.publishableKey},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('دریافت اطلاعات انجام نشد؛ اتصال را بررسی کنید.');return r.json();};

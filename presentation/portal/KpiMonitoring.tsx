@@ -1,3 +1,4 @@
+import {mayViewReports} from './demo-access';
 import {useDemoPreference} from './demo-preferences';
 import {loadPortfolio} from './okr/portfolio-storage';
 import {activeKpiTargets} from './okr/kpi-targets';
@@ -110,7 +111,7 @@ function visibleReports(reports: PowerBiReport[]) {
 }
 
 export function availablePowerBiReports(data: Data) {
-  return visibleReports(read(storageKey(data)).reports);
+  return mayViewReports(data) ? visibleReports(read(storageKey(data)).reports) : [];
 }
 
 export function latestKpiValue(data: Data, id: string) {
@@ -182,15 +183,17 @@ function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurem
 }
 
 export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode}) {
-  const targets=activeKpiTargets(loadPortfolio(data.organization.id,data.organization.name,data.user.role==='ADMIN'));
+  const targets=activeKpiTargets(loadPortfolio(data));
   const key = storageKey(data);
   const [model, setModel] = useState(() => read(key, initialModel(data)));
   const preference = useDemoPreference<Card>(data.user.personId, 'kpi-cards', value =>
     Array.isArray(value) ? value.filter(card => card && typeof card.id === 'string'
       && typeof card.kpiId === 'string' && Object.hasOwn(charts, card.kind)) : model.cards);
-  const cards = data.user.personId ? preference.value ?? [] : model.cards;
+  const cards = (data.user.personId ? preference.value ?? [] : model.cards).filter(card=>data.kpis.some(kpi=>kpi.id===card.kpiId));
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
-  const [tab, setTab] = useState(tabFromUrl);
+  const [selectedTab, setTab] = useState(tabFromUrl);
+  const showReports = mayViewReports(data);
+  const tab = selectedTab === 'power-bi' && !showReports ? 'dashboard' : selectedTab;
   useEffect(()=>{
     const sync=()=>{setTab(tabFromUrl());setMessage(null);};
     window.addEventListener('popstate',sync);
@@ -207,6 +210,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
   const [cardDraft, setCardDraft] = useState<Card | null>(null);
   const [message, setMessage] = useState<{text: string; error?: boolean} | null>(null);
   const admin = data.user.role === 'ADMIN';
+  const allowedKpis = new Set(data.kpis.map(kpi=>kpi.id));
   const selected = data.kpis.find(kpi => kpi.id === entryKpi);
   const existing = model.measurements.find(row => row.kpiId === entryKpi && row.date === entryDate);
   const history = model.measurements.filter(row => row.kpiId === entryKpi).sort((a, b) => b.date.localeCompare(a.date));
@@ -270,7 +274,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
   return <div className={'kpi-workspace'+(tab==='dashboard'&&model.cards.length>0&&cards.length<=4?' kpi-workspace-fit':'')}>
     <div className="module-toolbar">
       <nav className="process-workspace-tabs" aria-label="بخش‌های شاخص‌های عملکرد">
-        {tabs.map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
+        {tabs.filter(([id])=>id!=='power-bi'||showReports).map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
       </nav>
       {tab === 'dashboard' && <div className="kpi-date-filters">
@@ -306,7 +310,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
         </details>)}
       </section>}
     </>}
-    {tab === 'profiles' && profiles(new Map([...model.measurements]
+    {tab === 'profiles' && profiles(new Map(model.measurements.filter(row=>allowedKpis.has(row.kpiId))
       .sort((a, b) => a.date.localeCompare(b.date)).map(row => [row.kpiId, current(row).value])))}
     {tab === 'dashboard' && <>
       {dateError && <p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}

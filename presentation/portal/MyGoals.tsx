@@ -1,0 +1,43 @@
+import {Target} from 'lucide-react';
+import {keyResultProgress, number, objectiveProgress} from './okr/model';
+import type {Data} from './types';
+
+export function MyGoals({data}: {data: Data}) {
+  const portfolio = data.myGoals;
+  const cycle = portfolio?.cycles[0];
+  const unitName = (id: string) => data.units.find(unit=>unit.id===id)?.name ?? 'دپارتمان';
+  const unitIds = portfolio?.wholeOrg
+    ? [...new Set(portfolio.objectives.flatMap(goal=>goal.ownerUnitId ? [goal.ownerUnitId] : []))]
+    : portfolio?.unitIds ?? [];
+  const title = portfolio?.wholeOrg ? 'کل سازمان' : unitIds.map(unitName).join('، ');
+  const groups = [
+    ...(portfolio?.wholeOrg ? [{id:null, label:'اهداف سازمان', collapsed:false}] : []),
+    ...unitIds.map(id=>({id,label:unitName(id),collapsed:Boolean(portfolio?.wholeOrg)})),
+  ];
+  return <section className="panel dashboard-my-goals" aria-labelledby="dashboard-goals-title">
+    <header><h2 id="dashboard-goals-title"><Target size={18}/>اهداف من</h2>
+      {cycle && <p>{[cycle.title,title].filter(Boolean).join(' · ')}</p>}
+    </header>
+    {!portfolio ? <p role="status">دریافت اهداف من انجام نشد. صفحه را دوباره بار کنید.</p> :
+      !portfolio.objectives.length ? <p>برای این دوره هدفی ثبت نشده.</p> :
+      <div className="dashboard-goal-groups">{groups.map(group=>{
+        const goals = portfolio.objectives.filter(goal=>group.id
+          ? goal.level==='DEPARTMENT' && goal.ownerUnitId===group.id
+          : goal.level==='COMPANY' || !goal.ownerUnitId);
+        if (!goals.length) return null;
+        const items = <ul>{goals.map(goal=><li key={goal.id}>
+          <details className="dashboard-goal"><summary>
+            <span>{goal.title}</span><b>{number.format(objectiveProgress(portfolio,goal.id))}٪</b>
+          </summary>
+            {portfolio.keyResults.some(result=>result.objectiveId===goal.id) ?
+              <ul>{portfolio.keyResults.filter(result=>result.objectiveId===goal.id).map(result=><li key={result.id}>
+                <span>{result.title}</span><b>{number.format(keyResultProgress(result))}٪</b>
+              </li>)}</ul> : <p>نتیجهٔ کلیدی ثبت نشده.</p>}
+          </details>
+        </li>)}</ul>;
+        return group.collapsed ? <details key={group.id} className="dashboard-goal-group">
+          <summary>{group.label}</summary>{items}
+        </details> : <section key={group.id ?? 'company'}><h3>{group.label}</h3>{items}</section>;
+      })}</div>}
+  </section>;
+}
