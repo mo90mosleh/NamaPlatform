@@ -342,9 +342,10 @@ button.okr-metric:hover, button.okr-info-row:hover { background: #eef6f4; }
 .okr-goals-content .okr-kr-badge { white-space:nowrap; }
 .okr-goals-content .okr-kr-badge[aria-expanded="true"] svg { transform:rotate(180deg); }
 
-.okr-overview .okr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.okr-overview .okr-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .okr-overview .okr-metric{background:#f8eded}
 .okr-overview .okr-metric:nth-child(2){background:#eaf5f2}
+.okr-overview .okr-metric:nth-child(3){background:#edf3fa}
 .okr-overview .okr-metric span{font-size:14px}
 .okr-overview .okr-metric small{font-size:12px}
 .okr-overview-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start}
@@ -398,20 +399,31 @@ button.okr-metric:hover, button.okr-info-row:hover { background: #eef6f4; }
 .okr-summary-results li { justify-content:space-between; border:0; padding:4px 0; }
 @media(max-width:760px) {
  .okr-overview-grid { grid-template-columns:minmax(0,1fr); }
+ .okr-overview .okr-metrics { grid-template-columns:minmax(0,1fr); }
  .okr-status-chart { gap:5px; }
 }
 
 @media(min-width:1000px) {
- .okr-overview { gap:10px; }
+ .okr-workspace-strategy > .okr-overview {
+  flex:1 0 auto;
+  grid-template-rows:auto minmax(0,1fr);
+  gap:10px;
+ }
+ .okr-overview-grid > .okr-panel { display:flex; flex-direction:column; }
+ .okr-overview-grid .okr-comparison-chart { flex:1; min-height:155px; }
  .okr-overview .okr-metrics,.okr-overview-grid { gap:10px; }
  .okr-overview-grid {
-  grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.85fr);
+  grid-template-columns:repeat(3,minmax(0,1fr));
  }
  .okr-overview-axis { grid-column:auto; }
  .okr-overview-grid .okr-comparison-chart { gap:6px; margin-block-start:8px; }
  .okr-overview-grid .okr-comparison-chart li,
  .okr-overview-grid .okr-status-chart button {
-  grid-template-rows:clamp(80px,19vh,148px) auto;
+  grid-template-rows:minmax(95px,1fr) auto;
  }
  .okr-overview-axis .okr-axis-card { padding-block:8px; }
+}
+
+@media(max-width:760px) {
+ .okr-goal-toolbar .okr-expand-results { grid-column:2; }
 }

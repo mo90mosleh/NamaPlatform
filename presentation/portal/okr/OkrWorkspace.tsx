@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
 import {Modal} from '../Modal';
 import{useEffect,useMemo,useRef,useState,type FormEvent}from'react';
-import{Target,Network,LayoutList,Table2,ChartNoAxesCombined,Plus,CalendarDays,ChevronLeft,ChevronDown,ChartColumnIncreasing,Activity,CheckCircle2,ArrowUpLeft,X,RefreshCw,Search,Save}from'lucide-react';
+import{Target,Network,LayoutList,Table2,ChartNoAxesCombined,Plus,CalendarDays,ChevronLeft,ChevronDown,ChevronsUpDown,ChevronsDownUp,ChartColumnIncreasing,Activity,CheckCircle2,ArrowUpLeft,X,RefreshCw,Search,Save}from'lucide-react';
 import type{Data}from'../types';
 import{config}from'../api';
 import{Link,go,routeQuery}from'../ui';
@@ -211,10 +211,18 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const statusMax=Math.max(1,...statusGroups.map(group=>group.goals.length));
  const statusDetail=statusGroups.find(group=>group.status===summaryDetail);
  const summaryTitle=statusDetail?paceStatusLabels[statusDetail.status]:summaryDetail==='achieved'?'اهداف محقق‌شده':'تحقق اهداف';
+ const departments=data.units.filter(unit=>unit.parent_id!==null);
+ const departmentGoalOwners=new Set(objectives.filter(goal=>goal.level==='DEPARTMENT').map(goal=>goal.ownerUnitId));
+ const departmentsWithGoals=departments.filter(unit=>departmentGoalOwners.has(unit.id)).length;
  const strategy=<div className="okr-overview">
   <div className="okr-metrics">
    {metric('progress','تحقق اهداف',overview.progress===null?'—':number.format(overview.progress)+'٪','میانگین تحقق اهداف دوره')}
    {metric('achieved','اهداف محقق‌شده',number.format(overview.achieved.length)+' از '+number.format(overview.total),'اهداف با تحقق کامل')}
+   <div className="okr-metric">
+    <span>دپارتمان‌های دارای هدف</span>
+    <strong>{number.format(departmentsWithGoals)} از {number.format(departments.length)}</strong>
+    <small>دارای هدف در دورهٔ انتخابی</small>
+   </div>
   </div>
   <div className="okr-overview-grid">
    <section className="okr-panel">
@@ -284,10 +292,20 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   const index=data.units.findIndex(unit=>unit.id===goal.ownerUnitId);
   return index<0?undefined:{backgroundColor:'hsl('+((index*137.508)%360)+' 51% 95%)'};
  }
+ const expandableGoals=filtered.filter(goal=>resultsFor(goal).length>0);
+ const allResultsExpanded=expandableGoals.length>0&&expandableGoals.every(isExpanded);
+ const toggleResultsLabel=allResultsExpanded?'بستن همهٔ نتایج کلیدی':'باز کردن همهٔ نتایج کلیدی';
  const goals=<div className="okr-goals-content">
   <div className="okr-goal-toolbar"><label className="okr-search"><Search size={17}/><input value={search} placeholder="نام یا کد هدف" onChange={e=>setSearch(e.target.value)} aria-label="جست‌وجوی اهداف"/></label>
    <select aria-label="سطح اهداف" value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">همه سطوح</option><option value="COMPANY">سازمانی</option><option value="DEPARTMENT">دپارتمانی</option></select>
    <div className="okr-view-toggle" role="group" aria-label="نمایش اهداف"><button type="button" className={listView==='tree'?'active':''} aria-label="درختی" title="درختی" onClick={()=>setListView('tree')} aria-pressed={listView==='tree'}><LayoutList size={16}/><span>درختی</span></button><button type="button" className={listView==='table'?'active':''} aria-label="جدولی" title="جدولی" onClick={()=>setListView('table')} aria-pressed={listView==='table'}><Table2 size={16}/><span>جدولی</span></button></div>
+   <div className="okr-view-toggle okr-expand-results">
+    <button type="button" className={allResultsExpanded?'active':''} aria-pressed={allResultsExpanded}
+     aria-label={toggleResultsLabel} title={toggleResultsLabel} disabled={!expandableGoals.length}
+     onClick={()=>setExpandedResults(previous=>({...previous,...Object.fromEntries(expandableGoals.map(goal=>[goal.id,!allResultsExpanded]))}))}>
+     {allResultsExpanded?<ChevronsDownUp size={16}/>:<ChevronsUpDown size={16}/>}<span>{toggleResultsLabel}</span>
+    </button>
+   </div>
    {selectedPillars.length>0&&<button type="button" className="okr-button okr-button-muted" onClick={()=>setSelectedPillars([])}><X size={14}/>{selectedPillars.join('، ')}</button>}
 
   </div>
