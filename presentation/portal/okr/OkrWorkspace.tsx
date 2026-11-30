@@ -1,3 +1,4 @@
+import {ObjectiveStatus as Status} from './ObjectiveStatus';
 import {Fragment} from 'react';
 import {Modal} from '../Modal';
 import{useEffect,useMemo,useRef,useState,type FormEvent}from'react';
@@ -35,7 +36,6 @@ const paceExplanation:Record<OkrPaceStatus,string>={
  NOT_STARTED:'تاریخ شروع دوره هنوز نرسیده است',
  NO_DATA:'دادهٔ کافی برای سنجش پیشرفت ثبت نشده است',
 };
-function Status({value}:{value:OkrPaceStatus}){const tone=value==='ON_TRACK'?'is-good':value==='AT_RISK'?'is-risk':value==='OFF_TRACK'?'is-bad':'is-neutral';return <span className={'okr-status '+tone} title="وضعیت خودکار بر اساس پیشرفت و زمان سپری‌شده از دوره">{paceStatusLabels[value]}</span>;}
 function Progress({value}:{value:number}){const band=progressBand(value);return <div className={'okr-progress okr-progress-'+band} role="progressbar" aria-label="درصد پیشرفت" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}><span style={{width:value+'%'}}/></div>;}
 export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string}){
  const [portfolio,setPortfolio]=useState<OkrPortfolio>(()=>loadPortfolio(data));
