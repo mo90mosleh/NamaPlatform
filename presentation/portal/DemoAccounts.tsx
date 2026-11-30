@@ -58,6 +58,7 @@ export function DemoAccountLogin({data, refresh}: {data: Data; refresh: () => Pr
           <div className="form-actions"><button className="primary" disabled={pending}>ارسال پیوند ورود</button>
             {ssoProvider && <button className="secondary" type="button" disabled={pending} onClick={()=>void startSso()}>ورود با حساب سازمانی</button>}</div>
         </form>}
+      <button className="text-button" type="button" onClick={()=>go('/dashboard')}>ادامه به‌عنوان مشاهده‌گر</button>
       {message && <p role="status">{message}</p>}
     </section></>;
 }
@@ -67,8 +68,10 @@ export function DemoAccounts({data}: {data: Data}) {
   const [personId, setPersonId] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(true);
-  const people = data.persons.filter(person => !accounts.some(account => account.person_id === person.id));
-  const person = people.find(item => item.id === personId);
+  const person = data.persons.find(item => item.id === personId);
+  const accountsByPerson = new Map(accounts.map(account => [account.person_id, account]));
+  const positions = new Map(data.positions.map(position => [position.id, position]));
+  const departments = new Map(data.units.map(unit => [unit.id, unit.name]));
   async function load() {
     const {data, error} = await demoAuth.from(table).select('person_id,email,active,user_id,sso_provider').order('email');
     if (error) throw error;
@@ -77,7 +80,7 @@ export function DemoAccounts({data}: {data: Data}) {
   useEffect(() => {void load().catch(e=>setMessage(errorMessage(e))).finally(()=>setBusy(false));}, []);
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!person || busy) return;
+    if (!person || busy || accountsByPerson.has(person.id)) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
     try {
@@ -89,7 +92,7 @@ export function DemoAccounts({data}: {data: Data}) {
       if (error) throw error;
       setPersonId('');
       await load();
-      setMessage('حساب ثبت شد. فرد می‌تواند از صفحهٔ ورود حساب شخصی وارد شود.');
+      setMessage('روش ورود ثبت شد. فرد می‌تواند از صفحهٔ ورود حساب شخصی وارد شود.');
     } catch (e) {setMessage(errorMessage(e));}
     finally {setBusy(false);}
   }
@@ -103,24 +106,42 @@ export function DemoAccounts({data}: {data: Data}) {
     } catch (e) {setMessage(errorMessage(e));}
     finally {setBusy(false);}
   }
-  return <><Heading title="مدیریت کاربران" description="حساب شخصی افراد چارت را ثبت و فعال یا غیرفعال کنید."/>
-    <section className="panel settings-panel"><form onSubmit={add}>
-      <label>فرد<select required value={personId} onChange={event=>setPersonId(event.target.value)}>
-        <option value="">انتخاب از چارت</option>
-        {people.map(item=><option key={item.id} value={item.id}>{item.display_name}</option>)}
-      </select></label>
-      <label>ایمیل<input key={personId} type="email" name="email" dir="ltr" defaultValue={person?.email ?? ''} maxLength={254} required/></label>
-      <label>نوع ورود<select name="source"><option value="email">مستقل با ایمیل</option>{ssoProvider && <option value="sso">حساب سازمانی</option>}</select></label>
-      <button className="primary" disabled={busy || !person}>ثبت حساب</button>
-    </form>
-    {message && <p role="status">{message}</p>}</section>
-    <section className="panel padded"><h2>حساب‌های ثبت‌شده</h2>
-      {!accounts.length && !busy && <p>حسابی ثبت نشده است.</p>}
-      <ul>{accounts.map(account=><li key={account.person_id}>
-        <strong>{data.persons.find(item=>item.id===account.person_id)?.display_name ?? 'فرد خارج از چارت فعلی'}</strong>
-        {' · '}<bdi>{account.email}</bdi>{' · '}{account.sso_provider ? 'سازمانی' : 'ایمیل'}{' · '}
-        {account.active ? account.user_id ? 'فعال' : 'در انتظار اولین ورود' : 'غیرفعال'}{' '}
-        <button className="secondary" disabled={busy} onClick={()=>void toggle(account)}>{account.active?'غیرفعال کردن':'فعال کردن'}</button>
-      </li>)}</ul>
-    </section></>;
+  return <><Heading title="مدیریت کاربران" description="اشخاص چارت، کاربران نما هستند. دسترسی ورود هر شخص را از همین فهرست تنظیم کنید."/>
+    {message && <p className="alert" role="status">{message}</p>}
+    <section className="panel padded">
+      {!data.persons.length && <p>هنوز شخصی در چارت ثبت نشده است.</p>}
+      <div className="table-scroll"><table>
+        <thead><tr><th>شخص</th><th>سمت و دپارتمان</th><th>وضعیت ورود</th><th>روش ورود</th><th>عملیات</th></tr></thead>
+        <tbody>{data.persons.map(item => {
+          const account = accountsByPerson.get(item.id);
+          const assignments = data.assignments.filter(assignment => assignment.person_id === item.id)
+            .flatMap(assignment => {
+              const position = positions.get(assignment.position_id);
+              return position ? [position.title + (departments.has(position.org_unit_id)
+                ? ' · ' + departments.get(position.org_unit_id) : '')] : [];
+            });
+          const status = busy && !account ? 'در حال بررسی' : !account ? 'ورود تنظیم نشده' :
+            !account.active ? 'غیرفعال' : account.user_id ? 'فعال' : 'در انتظار نخستین ورود';
+          return <tr key={item.id}>
+            <th scope="row">{item.display_name}</th>
+            <td>{assignments.join('، ') || 'بدون تخصیص'}</td>
+            <td>{status}</td>
+            <td>{account ? <>{account.sso_provider ? 'سازمانی' : 'ایمیل'}<br/><bdi>{account.email}</bdi></> : '—'}</td>
+            <td>{account ?
+              <button className="secondary" disabled={busy} onClick={()=>void toggle(account)}>{account.active?'غیرفعال کردن':'فعال کردن'}</button> :
+              <button className="secondary" disabled={busy} onClick={()=>setPersonId(item.id)}>تنظیم ورود</button>}
+            </td>
+          </tr>;
+        })}</tbody>
+      </table></div>
+    </section>
+    {person && <section className="panel settings-panel"><h2>تنظیم ورود {person.display_name}</h2>
+      <form onSubmit={add}>
+        <label>ایمیل ورود<input key={personId} type="email" name="email" dir="ltr" defaultValue={person.email ?? ''} maxLength={254} required/></label>
+        <label>روش ورود<select name="source"><option value="email">مستقل با ایمیل</option>{ssoProvider && <option value="sso">حساب سازمانی</option>}</select></label>
+        <div className="form-actions"><button className="primary" disabled={busy}>ذخیرهٔ روش ورود</button>
+          <button type="button" className="secondary" disabled={busy} onClick={()=>setPersonId('')}>انصراف</button></div>
+      </form>
+    </section>}
+  </>;
 }
