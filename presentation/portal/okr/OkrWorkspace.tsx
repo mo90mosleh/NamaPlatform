@@ -12,7 +12,7 @@ import{activeObjectives,strategicPillars,keyResultProgress,number,objectivePace,
 import'./okr.css';
 
 type Tab='strategy'|'goals'|'monitor';
-type SummaryDetail='progress'|'achieved'|OkrPaceStatus;
+type SummaryDetail='progress'|'achieved'|'departments'|OkrPaceStatus;
 const overviewStatuses: OkrPaceStatus[]=['ON_TRACK','AT_RISK','OFF_TRACK','NO_DATA','NOT_STARTED'];
 type MonitorFilter='all'|'risk'|'no-checkin';
 const monitorLabels:Record<MonitorFilter,string>={all:'همه',risk:'نیازمند توجه','no-checkin':'بدون به‌روزرسانی'};
@@ -210,19 +210,18 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  })).filter(group=>group.status!=='NOT_STARTED'||group.goals.length>0);
  const statusMax=Math.max(1,...statusGroups.map(group=>group.goals.length));
  const statusDetail=statusGroups.find(group=>group.status===summaryDetail);
- const summaryTitle=statusDetail?paceStatusLabels[statusDetail.status]:summaryDetail==='achieved'?'اهداف محقق‌شده':'تحقق اهداف';
+ const departmentsTitle='دپارتمان‌های دارای هدف';
+ const summaryTitle=summaryDetail==='departments'?departmentsTitle:statusDetail?paceStatusLabels[statusDetail.status]:summaryDetail==='achieved'?'اهداف محقق‌شده':'تحقق اهداف';
  const departments=data.units.filter(unit=>unit.parent_id!==null);
- const departmentGoalOwners=new Set(objectives.filter(goal=>goal.level==='DEPARTMENT').map(goal=>goal.ownerUnitId));
- const departmentsWithGoals=departments.filter(unit=>departmentGoalOwners.has(unit.id)).length;
+ const departmentsWithGoals=departments.map(unit=>({
+  unit,
+  goals:objectives.filter(goal=>goal.level==='DEPARTMENT'&&goal.ownerUnitId===unit.id),
+ })).filter(group=>group.goals.length>0);
  const strategy=<div className="okr-overview">
   <div className="okr-metrics">
    {metric('progress','تحقق اهداف',overview.progress===null?'—':number.format(overview.progress)+'٪','میانگین تحقق اهداف دوره')}
    {metric('achieved','اهداف محقق‌شده',number.format(overview.achieved.length)+' از '+number.format(overview.total),'اهداف با تحقق کامل')}
-   <div className="okr-metric">
-    <span>دپارتمان‌های دارای هدف</span>
-    <strong>{number.format(departmentsWithGoals)} از {number.format(departments.length)}</strong>
-    <small>دارای هدف در دورهٔ انتخابی</small>
-   </div>
+   {metric('departments',departmentsTitle,number.format(departmentsWithGoals.length)+' از '+number.format(departments.length),'دارای هدف در دورهٔ انتخابی')}
   </div>
   <div className="okr-overview-grid">
    <section className="okr-panel">
@@ -373,7 +372,14 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   {tab==='strategy'?strategy:tab==='goals'?goals:monitoring}
   {summaryDetail&&<Modal className="okr-detail okr-modal" label={summaryTitle} onClose={()=>setSummaryDetail(null)}>
    <header><h2>{summaryTitle}</h2><button type="button" className="okr-icon-button" aria-label="بستن جزئیات" onClick={()=>setSummaryDetail(null)}><X size={20}/></button></header>
-   {detailGoals.length?<ul className="okr-summary-list">{detailGoals.map(goal=><li key={goal.id}>
+   {summaryDetail==='departments'?(departmentsWithGoals.length?<ul className="okr-summary-list">
+    {departmentsWithGoals.map(({unit,goals})=><li key={unit.id}>
+     <strong>{unit.name}</strong><small>{number.format(goals.length)} هدف</small>
+     <div className="okr-summary-results"><ul>{goals.map(goal=><li key={goal.id}>
+      <button type="button" className="text-button" onClick={()=>{setSummaryDetail(null);open(goal.id);}}>{goal.title}</button>
+     </li>)}</ul></div>
+    </li>)}
+   </ul>:<p className="okr-empty">در این دوره هدف دپارتمانی ثبت نشده است.</p>):detailGoals.length?<ul className="okr-summary-list">{detailGoals.map(goal=><li key={goal.id}>
     <button type="button" className="text-button" onClick={()=>{setSummaryDetail(null);open(goal.id);}}>{goal.title}</button>
     <small>{owner(goal)} · {number.format(objectiveProgress(portfolio,goal.id))}٪</small>
     {statusDetail&&<div className="okr-summary-results">
