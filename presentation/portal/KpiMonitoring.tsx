@@ -1,3 +1,4 @@
+import {useDemoPreference} from './demo-preferences';
 import {loadPortfolio} from './okr/portfolio-storage';
 import {activeKpiTargets} from './okr/kpi-targets';
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
@@ -184,6 +185,10 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
   const targets=activeKpiTargets(loadPortfolio(data.organization.id,data.organization.name,data.user.role==='ADMIN'));
   const key = storageKey(data);
   const [model, setModel] = useState(() => read(key, initialModel(data)));
+  const preference = useDemoPreference<Card>(data.user.personId, 'kpi-cards', value =>
+    Array.isArray(value) ? value.filter(card => card && typeof card.id === 'string'
+      && typeof card.kpiId === 'string' && Object.hasOwn(charts, card.kind)) : model.cards);
+  const cards = data.user.personId ? preference.value ?? [] : model.cards;
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
   const [tab, setTab] = useState(tabFromUrl);
   useEffect(()=>{
@@ -241,12 +246,19 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
     if (saved) { setValue(''); setNote(''); }
   }
 
-  function saveCard(event: FormEvent<HTMLFormElement>) {
+  async function saveCards(next: Card[], success: string) {
+    if (!data.user.personId) return update(saved => ({...saved, cards: next}), success);
+    const saved = await preference.save(next);
+    if (saved) setMessage({text: success});
+    return saved;
+  }
+
+  async function saveCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cardDraft?.kpiId) return;
     const card = {...cardDraft, id: cardDraft.id || crypto.randomUUID()};
-    const saved = update(model => ({...model, cards: cardDraft.id ?
-      model.cards.map(item => item.id === card.id ? card : item) : [...model.cards, card]}), 'کارت ذخیره شد.');
+    const saved = await saveCards(cardDraft.id ?
+      cards.map(item => item.id === card.id ? card : item) : [...cards, card], 'کارت ذخیره شد.');
     if (saved) setCardDraft(null);
   }
 
@@ -255,7 +267,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
     {data.kpis.map(kpi => <option key={kpi.id} value={kpi.id}>{kpi.name} ({kpi.code})</option>)}
   </select>;
 
-  return <div className={'kpi-workspace'+(tab==='dashboard'&&model.cards.length>0&&model.cards.length<=4?' kpi-workspace-fit':'')}>
+  return <div className={'kpi-workspace'+(tab==='dashboard'&&model.cards.length>0&&cards.length<=4?' kpi-workspace-fit':'')}>
     <div className="module-toolbar">
       <nav className="process-workspace-tabs" aria-label="بخش‌های شاخص‌های عملکرد">
         {tabs.map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
@@ -298,21 +310,22 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
       .sort((a, b) => a.date.localeCompare(b.date)).map(row => [row.kpiId, current(row).value])))}
     {tab === 'dashboard' && <>
       {dateError && <p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
-      {!model.cards.length && <p className="panel empty-inline">برای ساخت داشبورد، اولین کارت را اضافه کنید.</p>}
-      <div className={'kpi-card-grid'+(model.cards.length<=4?' kpi-card-grid-compact':'')}>{model.cards.map(card => {
+      {preference.error && <p role="alert" className="alert error">{preference.error}</p>}
+      {!preference.disabled && !cards.length && <p className="panel empty-inline">برای ساخت داشبورد، اولین کارت را اضافه کنید.</p>}
+      <div className={'kpi-card-grid'+(cards.length<=4?' kpi-card-grid-compact':'')}>{cards.map(card => {
         const kpi = data.kpis.find(item => item.id === card.kpiId);
         const rows = dashboardMeasurements.filter(row => row.kpiId === card.kpiId);
         return <section className="panel kpi-monitor-card" key={card.id}>
           <header><div><h2>{kpi?.name ?? 'شاخص در دسترس نیست'}</h2><small>{charts[card.kind]}{kpi?.unit && ' · ' + kpi.unit}</small></div>
-            <div className="kpi-actions"><button className="icon-button" type="button" title="ویرایش" aria-label="ویرایش" onClick={() => setCardDraft(card)}><Pencil size={16}/></button>
-              <button className="icon-button" type="button" title="حذف کارت" aria-label="حذف کارت" onClick={() => {
-                if (update(model => ({...model, cards: model.cards.filter(item => item.id !== card.id)}), 'کارت حذف شد.') && cardDraft?.id === card.id) setCardDraft(null);
+            <div className="kpi-actions"><button className="icon-button" type="button" title="ویرایش" aria-label="ویرایش" disabled={preference.disabled} onClick={() => setCardDraft(card)}><Pencil size={16}/></button>
+              <button className="icon-button" type="button" title="حذف کارت" aria-label="حذف کارت" disabled={preference.disabled} onClick={async () => {
+                if (await saveCards(cards.filter(item => item.id !== card.id), 'کارت حذف شد.') && cardDraft?.id === card.id) setCardDraft(null);
               }}><Trash2 size={16}/></button></div>
           </header>
           {kpi && !dateError && <Chart kpi={kpi} card={card} rows={rows} targets={targets.get(kpi.id)??[]}/>}
         </section>;
       })}</div>
-      <div className="kpi-actions kpi-add-card"><button type="button" className="primary" disabled={!data.kpis.length}
+      <div className="kpi-actions kpi-add-card"><button type="button" className="primary" disabled={!data.kpis.length || preference.disabled}
         onClick={() => setCardDraft({id: '', kpiId: '', kind: 'line'})}><Plus size={16}/>افزودن کارت</button></div>
       {cardDraft && <Modal className="kpi-card-settings panel" label={cardDraft.id?'ویرایش کارت':'افزودن کارت'} onClose={()=>setCardDraft(null)}>
         <h2>{cardDraft.id?'ویرایش کارت':'افزودن کارت'}</h2>
@@ -326,7 +339,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
           {Object.entries(themes).map(([id,theme])=><option key={id} value={id}>{theme.name}</option>)}
         </select></label>
         <label className="kpi-label-option"><input type="checkbox" checked={cardDraft.labels??true} onChange={event=>setCardDraft({...cardDraft,labels:event.target.checked})}/>نمایش برچسب داده</label>
-        <div className="kpi-card-dialog-actions"><button className="primary">ذخیرهٔ کارت</button>
+        <div className="kpi-card-dialog-actions"><button className="primary" disabled={preference.disabled}>ذخیرهٔ کارت</button>
         <button type="button" className="secondary" onClick={() => setCardDraft(null)}>انصراف</button></div>
       </form></Modal>}
     </>}

@@ -1,3 +1,4 @@
+import {loadDemoPerson} from './DemoAccounts';
 import {refreshDemoAdmin} from './demo-auth';
 import{applyDemoEdits,updateDemoData}from'./demo-store';
 import{loadLivePages,mutatePages}from'./pages-store';
@@ -23,11 +24,11 @@ export async function loadData():Promise<Data>{
    const response=await fetch(config.url+'/rest/v1/nama_demo_snapshot?select=data&id=eq.1',{headers:{apikey:config.publishableKey},signal:AbortSignal.timeout(6000)});
    if(response.ok){
     const [row]=await response.json();
-    if(row?.data?.organization?.id){const data=normalize(row.data);return config.demoManagement?applyDemoEdits(data):data;}
+    if(row?.data?.organization?.id){const data=normalize(row.data);return config.demoManagement?loadDemoPerson(applyDemoEdits(data)):data;}
    }
   }catch{/* The packaged demo remains available offline. */}
  }
- if(config.snapshotPath){const r=await fetch(config.snapshotPath,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('دریافت فایل اطلاعات انجام نشد. دوباره تلاش کنید.');const data=normalize(await r.json());return config.demoManagement?applyDemoEdits(data):data;}
+ if(config.snapshotPath){const r=await fetch(config.snapshotPath,{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('دریافت فایل اطلاعات انجام نشد. دوباره تلاش کنید.');const data=normalize(await r.json());return config.demoManagement?loadDemoPerson(applyDemoEdits(data)):data;}
  if(config.mode==='private'){const r=await fetch('/api/data',{cache:'no-store',signal:AbortSignal.timeout(25000)});const v=await r.json();if(!r.ok)throw Error(v.error||'دریافت اطلاعات انجام نشد.');return normalize(v);}
  const cfg=config as Required<Config>;
  const get=async(table:string,query:string)=>{const r=await fetch(cfg.url+'/rest/v1/'+table+'?'+query,{headers:{apikey:cfg.publishableKey},signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('دریافت اطلاعات انجام نشد؛ اتصال را بررسی کنید.');return r.json();};
