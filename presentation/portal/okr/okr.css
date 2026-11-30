@@ -365,3 +365,38 @@ button.okr-metric:hover, button.okr-info-row:hover { background: #eef6f4; }
 .okr-followup-progress .okr-progress{min-width:48px;flex:1}
 .okr-followup-actions{flex-wrap:wrap}
 @media(max-width:760px){.okr-overview-grid{grid-template-columns:minmax(0,1fr)}}
+
+.okr-overview { display:grid; gap:14px; }
+.okr-overview .okr-metrics { gap:14px; margin:0; }
+.okr-overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+.okr-overview-grid > .okr-panel { min-width:0; margin:0; }
+.okr-overview-axis { grid-column:1/-1; }
+.okr-overview-grid .okr-panel-head { min-height:44px; }
+.okr-status-chart li { display:block; }
+.okr-status-chart button {
+ display:grid;
+ grid-template-rows:148px auto;
+ gap:8px;
+ width:100%;
+ height:100%;
+ padding:0;
+ border:0;
+ border-radius:6px;
+ font:inherit;
+ color:inherit;
+ background:transparent;
+ cursor:pointer;
+}
+.okr-status-chart button:hover { background:var(--surface-subtle,#f6f8fb); }
+.okr-status-chart button:focus-visible { outline:2px solid var(--okr-accent); outline-offset:2px; }
+.okr-status-chart .okr-comparison-column { background:#8a97a4; }
+.okr-status-chart [data-status="ON_TRACK"] .okr-comparison-column { background:#268473; }
+.okr-status-chart [data-status="AT_RISK"] .okr-comparison-column { background:#d5a92f; }
+.okr-status-chart [data-status="OFF_TRACK"] .okr-comparison-column { background:#bf5261; }
+.okr-summary-results { flex-basis:100%; }
+.okr-summary-results ul { list-style:none; margin:0; padding:0 12px; }
+.okr-summary-results li { justify-content:space-between; border:0; padding:4px 0; }
+@media(max-width:760px) {
+ .okr-overview-grid { grid-template-columns:minmax(0,1fr); }
+ .okr-status-chart { gap:5px; }
+}

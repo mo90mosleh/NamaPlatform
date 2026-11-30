@@ -12,7 +12,8 @@ import{activeObjectives,strategicPillars,keyResultProgress,number,objectivePace,
 import'./okr.css';
 
 type Tab='strategy'|'goals'|'monitor';
-type SummaryDetail='progress'|'achieved';
+type SummaryDetail='progress'|'achieved'|OkrPaceStatus;
+const overviewStatuses: OkrPaceStatus[]=['ON_TRACK','AT_RISK','OFF_TRACK','NO_DATA','NOT_STARTED'];
 type MonitorFilter='all'|'risk'|'no-checkin';
 const monitorLabels:Record<MonitorFilter,string>={all:'همه',risk:'نیازمند توجه','no-checkin':'بدون به‌روزرسانی'};
 const tabs:Tab[]=['strategy','goals','monitor'];
@@ -203,6 +204,13 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   }catch(err){setError(err instanceof Error?err.message:'ذخیره انجام نشد.');}
  }
  function resetDemo(){if(!canEdit||!demo)return;if(!window.confirm('تغییرات داده‌های نمونه OKR بازنشانی شود؟'))return;const next=sampleAutumn1405();if(!write(next,'اطلاعات نمونه پاییز ۱۴۰۵ بازنشانی شد.'))return;setSelectedPillars([]);setActiveCycle('1405-fall');setSelectedId(null);}
+ const statusGroups=overviewStatuses.map(status=>({
+  status,
+  goals:objectives.filter(goal=>pace(goal).status===status),
+ })).filter(group=>group.status!=='NOT_STARTED'||group.goals.length>0);
+ const statusMax=Math.max(1,...statusGroups.map(group=>group.goals.length));
+ const statusDetail=statusGroups.find(group=>group.status===summaryDetail);
+ const summaryTitle=statusDetail?paceStatusLabels[statusDetail.status]:summaryDetail==='achieved'?'اهداف محقق‌شده':'تحقق اهداف';
  const strategy=<div className="okr-overview">
   <div className="okr-metrics">
    {metric('progress','تحقق اهداف',overview.progress===null?'—':number.format(overview.progress)+'٪','میانگین تحقق اهداف دوره')}
@@ -225,6 +233,20 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
     })}</ol>:<p className="okr-empty">دوره‌ای برای مقایسه وجود ندارد.</p>}
    </section>
    <section className="okr-panel">
+    <div className="okr-panel-head"><h3>وضعیت اهداف دوره</h3></div>
+    <ul className="okr-comparison-chart okr-status-chart">
+     {statusGroups.map(({status,goals})=><li key={status}>
+      <button type="button" data-status={status} onClick={()=>setSummaryDetail(status)}
+       aria-label={paceStatusLabels[status]+'، '+number.format(goals.length)+' هدف'}>
+       <span className="okr-comparison-track"><span className="okr-comparison-column" style={{height:goals.length/statusMax*100+'%'}}>
+        <strong>{number.format(goals.length)}</strong>
+       </span></span>
+       <span>{paceStatusLabels[status]}</span>
+      </button>
+     </li>)}
+    </ul>
+   </section>
+   <section className="okr-panel okr-overview-axis">
     <div className="okr-panel-head"><h3>نقشه استراتژی</h3></div>
     {cyclePillars.map(axis=>{
      const totals=summarize(objectives.filter(goal=>goal.pillar===axis.name));
@@ -241,7 +263,7 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   </div>
  </div>;
  const detailDate=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeZone:'Asia/Tehran'});
- const detailGoals=summaryDetail==='achieved'?overview.achieved:objectives;
+ const detailGoals=statusDetail?.goals??(summaryDetail==='achieved'?overview.achieved:objectives);
  const resultsFor = (goal:OkrObjective) => results.filter(row=>row.objectiveId===goal.id);
  const isExpanded = (goal:OkrObjective) => Boolean(expandedResults[goal.id]);
  function resultBadge(goal:OkrObjective){
@@ -331,11 +353,16 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
 
   {!cycle&&<p className="okr-empty">برای شروع، از «مدیریت دوره‌ها» یک دوره هدف‌گذاری بسازید.</p>}
   {tab==='strategy'?strategy:tab==='goals'?goals:monitoring}
-  {summaryDetail&&<Modal className="okr-detail okr-modal" label={summaryDetail==='achieved'?'اهداف محقق‌شده':'تحقق اهداف'} onClose={()=>setSummaryDetail(null)}>
-   <header><h2>{summaryDetail==='achieved'?'اهداف محقق‌شده':'تحقق اهداف'}</h2><button type="button" className="okr-icon-button" aria-label="بستن جزئیات" onClick={()=>setSummaryDetail(null)}><X size={20}/></button></header>
+  {summaryDetail&&<Modal className="okr-detail okr-modal" label={summaryTitle} onClose={()=>setSummaryDetail(null)}>
+   <header><h2>{summaryTitle}</h2><button type="button" className="okr-icon-button" aria-label="بستن جزئیات" onClick={()=>setSummaryDetail(null)}><X size={20}/></button></header>
    {detailGoals.length?<ul className="okr-summary-list">{detailGoals.map(goal=><li key={goal.id}>
     <button type="button" className="text-button" onClick={()=>{setSummaryDetail(null);open(goal.id);}}>{goal.title}</button>
     <small>{owner(goal)} · {number.format(objectiveProgress(portfolio,goal.id))}٪</small>
+    {statusDetail&&<div className="okr-summary-results">
+     {resultsFor(goal).length?<ul>{resultsFor(goal).map(kr=><li key={kr.id}>
+      <span>{kr.title}</span><strong>{number.format(keyResultProgress(kr))}٪</strong>
+     </li>)}</ul>:<small>نتیجهٔ کلیدی ثبت نشده است.</small>}
+    </div>}
    </li>)}</ul>:<p className="okr-empty">موردی ثبت نشده است.</p>}
   </Modal>}
   {selected&&!form&&<Modal className="okr-detail okr-modal" label="جزئیات هدف OKR" onClose={()=>setSelectedId(null)}>
