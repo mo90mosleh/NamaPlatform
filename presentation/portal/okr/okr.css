@@ -400,3 +400,18 @@ button.okr-metric:hover, button.okr-info-row:hover { background: #eef6f4; }
  .okr-overview-grid { grid-template-columns:minmax(0,1fr); }
  .okr-status-chart { gap:5px; }
 }
+
+@media(min-width:1000px) {
+ .okr-overview { gap:10px; }
+ .okr-overview .okr-metrics,.okr-overview-grid { gap:10px; }
+ .okr-overview-grid {
+  grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.85fr);
+ }
+ .okr-overview-axis { grid-column:auto; }
+ .okr-overview-grid .okr-comparison-chart { gap:6px; margin-block-start:8px; }
+ .okr-overview-grid .okr-comparison-chart li,
+ .okr-overview-grid .okr-status-chart button {
+  grid-template-rows:clamp(80px,19vh,148px) auto;
+ }
+ .okr-overview-axis .okr-axis-card { padding-block:8px; }
+}
