@@ -4,8 +4,16 @@ import{lazy,Suspense}from'react';
 import{createRoot}from'react-dom/client';import{App}from'./App';
 const Feedback=lazy(()=>import('../feedback/Feedback').then(m=>({default:m.Feedback})));
 
-createRoot(document.getElementById('app')!).render(<App/>);
-const feedback=document.createElement('div');feedback.id='feedback-mount';document.body.append(feedback);createRoot(feedback).render(<>{window.__PORTAL_CONFIG__.feedbackEnabled!==false&&<Suspense fallback={null}><Feedback/></Suspense>}<GuidedTour/></>);
+const config = window.__PORTAL_CONFIG__;
+const feedbackTool = config.feedbackEnabled === false
+  ? null
+  : <Suspense fallback={null}><Feedback/></Suspense>;
+
+createRoot(document.getElementById('app')!).render(<App feedback={config.demoManagement ? feedbackTool : null}/>);
+const feedbackMount = document.createElement('div');
+feedbackMount.id = 'feedback-mount';
+document.body.append(feedbackMount);
+createRoot(feedbackMount).render(<>{!config.demoManagement && feedbackTool}<GuidedTour/></>);
 
 import './workspace-frame.css';
 
