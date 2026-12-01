@@ -323,22 +323,22 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   if(monitorFilter==='no-checkin')return !lastCheckins.has(result.id);
   const status=paceById.get(result.objectiveId)?.status;
   return status==='AT_RISK'||status==='OFF_TRACK';
- });
+ }).sort((a,b)=>(goalsById.get(a.objectiveId)?.title??'').localeCompare(goalsById.get(b.objectiveId)?.title??'','fa') || a.title.localeCompare(b.title,'fa'));
  const monitoring=<section className="okr-panel okr-followups">
   <div className="okr-view-toggle" role="group" aria-label="فیلتر پیگیری">
    {(Object.keys(monitorLabels) as MonitorFilter[]).map(filter=><button key={filter} type="button" className={filter===monitorFilter?'active':''}
     aria-pressed={filter===monitorFilter} onClick={()=>setMonitorFilter(filter)}>{monitorLabels[filter]}</button>)}
   </div>
   {followups.length?<div className="okr-table-wrap"><table><thead><tr>
-   <th>نتیجه کلیدی</th><th>مسئول</th><th>تحقق</th><th>آخرین به‌روزرسانی</th><th>اقدام</th>
+   <th>تحقق</th><th>هدف مرتبط</th><th>نتیجه کلیدی</th><th>مسئول</th><th>آخرین به‌روزرسانی</th><th>اقدام</th>
   </tr></thead><tbody>{followups.map(kr=>{
    const goal=goalsById.get(kr.objectiveId)!;
    const latest=lastCheckins.get(kr.id);
    const linked=data.kpis.find(kpi=>kpi.id===kr.kpiId);
    const progress=keyResultProgress(kr);
    return <tr key={kr.id}>
-    <td><button type="button" className="text-button" onClick={()=>open(goal.id)}>{kr.title}</button></td><td>{owner(goal)}</td>
-    <td><div className="okr-followup-progress"><Progress value={progress}/>{number.format(progress)}٪</div></td>
+    <td><div className="okr-followup-progress"><b>{number.format(progress)}٪</b><Progress value={progress}/></div></td>
+    <td><button type="button" className="text-button" onClick={()=>open(goal.id)}>{goal.title}</button></td><td>{kr.title}</td><td>{owner(goal)}</td>
     <td>{latest?detailDate.format(new Date(latest)):'—'}</td>
     <td><div className="okr-followup-actions"><button type="button" className="okr-button okr-button-primary" onClick={()=>showForm('checkin',{keyResultId:kr.id})}>ثبت پیشرفت</button>
      {linked&&<Link className="okr-button okr-button-muted" to={'/kpis/'+linked.id}>مشاهده شاخص</Link>}</div></td>

@@ -24,7 +24,12 @@ async function loadDemo(data: Data) {
   mayViewOkr(scoped) ? readDemoOkr().catch(()=>undefined) : undefined,
   scoped.user.personId ? readMyGoals().catch(()=>undefined) : undefined,
  ]);
- return {...scoped, okr, myGoals};
+ const shared = !scoped.user.personId && okr;
+ const cycle = shared ? okr.portfolio.cycles.filter(c=>c.status==='ACTIVE').sort((a,b)=>b.startDate.localeCompare(a.startDate))[0] : undefined;
+ const objectives = cycle && shared ? okr.portfolio.objectives.filter(g=>g.cycleId===cycle.id) : [];
+ const overview = shared ? {...okr.portfolio, cycles:cycle?[cycle]:[], objectives,
+  keyResults:okr.portfolio.keyResults.filter(k=>objectives.some(g=>g.id===k.objectiveId)), wholeOrg:true, unitIds:[]} : undefined;
+ return {...scoped, okr, myGoals:myGoals ?? overview};
 }
 
 export async function loadSignedInDemo(): Promise<Data | null> {

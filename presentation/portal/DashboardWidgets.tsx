@@ -100,10 +100,10 @@ export function DashboardSlideshow({data, linkToModules = true}:{data:Data; link
  const [playing,setPlaying]=useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);
  useEffect(()=>{
   if(!playing)return;
-  const timer=window.setInterval(()=>setIndex(value=>(value+1)%visibleModules(data).length),8000);
+  const timer=window.setInterval(()=>setIndex(value=>(value+1)%(linkToModules?visibleModules(data).length:modules.length)),8000);
   return ()=>window.clearInterval(timer);
  },[playing,index,data]);
- const slides=visibleModules(data);
+ const slides=linkToModules?visibleModules(data):modules;
  const selectedIndex=index%slides.length;
  const active=slides[selectedIndex];
  return (
@@ -122,7 +122,7 @@ export function DashboardSlideshow({data, linkToModules = true}:{data:Data; link
 export function DashboardWidgets({data}:{data:Data}){
  const byPath=new Map(destinations(data).map(item=>[item.path,item]));
  const visits=recent(data).flatMap(path=>{const item=byPath.get(path);return item?[item]:[];});
- const hasGoals = Boolean(data.user.personId);
+ const hasGoals = Boolean(data.myGoals || data.user.personId || data.user.role==='ADMIN');
  return <div className={'dashboard-widgets'+(hasGoals?'':' dashboard-widgets-single')}>
   {hasGoals && <MyGoals data={data}/>}
   <section className="panel dashboard-recent"><h2><History size={18}/>آخرین بازدیدها</h2>

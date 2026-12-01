@@ -1,22 +1,26 @@
+import identity from './demo-identity.json';
 import {demoAdminActive} from './demo-auth';
 import {withDemoSamples} from "./demo-samples";
 import {apqcByCode} from './apqc-reference';
 import type {Data} from './types';
 import {emptyGovernance, raciRoles, sampleGovernance, type Governance} from './process-governance';
 
-const editsKey = 'nama-demo-edits-v1';
+export const editsKey = 'nama-demo-edits-v1';
 
-type EditableData = Pick<Data, 'organization' | 'units' | 'positions' | 'persons' |
-  'assignments' | 'profiles' | 'trainingVideos' | 'governance'>;
+export type EditableData = Pick<Data, 'organization' | 'units' | 'positions' | 'persons' |
+  'nodes' | 'kpis' | 'kpiOrgLinks' | 'assignments' | 'profiles' | 'trainingVideos' | 'governance'>;
 
-function readEdits(): Partial<EditableData> {
+export function readEdits(): Partial<EditableData> {
   try { return JSON.parse(localStorage.getItem(editsKey) ?? '{}') ?? {}; }
   catch { return {}; }
 }
 
 export function applyDemoEdits(data: Data): Data {
   const edits = readEdits();
-  return {...withDemoSamples(data), ...edits, governance: {...sampleGovernance(data), ...edits.governance}, user: demoAdminActive()
+  const merged = {...withDemoSamples(data), ...edits};
+  const portraits:Record<string,string> = identity.portraits;
+  return {...merged, organization:{...merged.organization,logo_data_url:merged.organization.logo_data_url || identity.logo},
+    persons:merged.persons.map(person=>({...person,avatar_data_url:person.avatar_data_url || portraits[person.id]})), governance: {...sampleGovernance(data), ...edits.governance}, user: demoAdminActive()
     ? {name: 'مدیر دمو', email: '', role: 'ADMIN'}
     : data.user};
 }
@@ -51,7 +55,7 @@ export function updateDemoData(data: Data, path: string, method: string, value?:
   if (!demoAdminActive()) throw Error('ابتدا فضای مدیریت دمو را باز کنید.');
   const [kind, id] = path.split('/');
   const {organization, units, positions, persons, assignments, profiles, trainingVideos} = data;
-  const currentData: EditableData = {organization, units, positions, persons, assignments, profiles, trainingVideos};
+  const currentData = {organization, units, positions, persons, assignments, profiles, trainingVideos};
   const edits = readEdits();
   if (kind === 'organization' && method === 'PATCH') {
     edits.organization = {...organization, ...fields(value, ['name', 'display_name', 'primary_color', 'logo_data_url'])};

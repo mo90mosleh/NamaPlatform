@@ -29,7 +29,7 @@ export async function loadDemoAccess(data: Data, source: Data): Promise<Data> {
     view_reports: rows.some(row=>ids.has(row.position_id) && row.view_reports),
     all_current_goals: rows.some(row=>ids.has(row.position_id) && row.all_current_goals),
   };
-  const canonical = {...withDemoSamples(source), governance: sampleGovernance(source)};
+  const canonical = {...withDemoSamples(source), organization:data.organization, persons:data.persons, governance:sampleGovernance(source)};
   return scopeDemoData({...canonical, user: data.user, access}, ids, access);
 }
 

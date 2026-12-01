@@ -8,8 +8,8 @@
 .demo-login-form form > button { width: 100%; }
 .demo-login-form > .text-button { align-self: start; margin-block-start: 10px; }
 .demo-password-field { position: relative; }
-.demo-password-field input { padding-left: 42px; }
-.demo-password-field .icon-button { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); }
+.demo-password-field input { padding-left: 12px; padding-right: 46px; }
+.demo-password-field .icon-button { position: absolute; right: 4px; left: auto; top: 50%; transform: translateY(-50%); }
 .demo-login-page .dashboard-tour { height: auto; min-height: 380px; }
 @media (max-width: 760px) {
   .demo-login-page { grid-template-columns: minmax(0, 1fr); max-width: 520px; gap: 12px; padding: 12px; }

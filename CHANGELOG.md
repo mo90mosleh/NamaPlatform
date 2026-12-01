@@ -1,3 +1,13 @@
+## 2026-12-01 — Demo feedback fixes
+
+- Restore Namasaz with admin-only navigation and shared OKR saves/undo checks.
+- Restore company branding and all 25 unique sample portraits when the authenticated snapshot omits them.
+- Show current organization goals for shared/admin accounts and preserve personal position-based access.
+- Simplify and close the account menu on outside click, route change, and Escape.
+- Organize chart display, structure view, and structure settings into module tabs; move department creation into settings.
+- Sort OKR follow-ups by related objective and place progress in the rightmost column.
+- Restore the OKR login slide and move password visibility to the right with reserved input padding.
+
 # تاریخچه انتشار نما
 
 ## v1.0.1
