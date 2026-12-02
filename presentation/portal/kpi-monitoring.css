@@ -111,3 +111,10 @@
     padding: 0;
   }
 }
+
+.kpi-clear-dates > svg { display: block; }
+.kpi-clear-dates { display:grid; place-items:center; min-inline-size:36px; }
+.power-bi-card { position:relative; }
+.power-bi-delete { position:absolute; inset-block-start:8px; inset-inline-end:8px; z-index:1; min-inline-size:36px; min-block-size:36px; }
+.power-bi-card:has(.power-bi-delete) .power-bi-open { padding-inline-end:34px; }
+.report-delete-dialog { inline-size:min(28rem, 100%); padding:var(--layout-gutter); }

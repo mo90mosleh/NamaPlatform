@@ -29,6 +29,12 @@ export async function refreshDemoAdmin(){
  trustedToken='';
 }
 
+// Authenticate each demo management write against the current server identity.
+export async function requireDemoAdmin() {
+ const {data:{user}, error}=await demoAuth.auth.getUser();
+ if(error || !isDemoAdmin(user)) throw Error('برای ثبت تغییر، نشست معتبر مدیر دمو لازم است.');
+}
+
 export async function signInDemoAdmin(username:string,password:string){
  if(username.trim().toLowerCase()!=='admin')throw Error('نام کاربری یا رمز عبور درست نیست.');
  const {data,error}=await demoAuth.auth.signInWithPassword({email:loginEmail,password});

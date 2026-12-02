@@ -1,6 +1,9 @@
+import {createPortal} from 'react-dom';
+import {EditAction} from './EditAction';
+import {requireDemoAdmin} from './demo-auth';
 import {Modal} from './Modal';
 import{useMemo,useState,type FormEvent}from'react';
-import{Search,Plus,ArrowDown,Link2,Building2,ArrowUpLeft,ArrowRight,PenLine,Trash2,X}from'lucide-react';
+import{Search,ArrowDown,Link2,Building2,ArrowUpLeft,ArrowRight,PenLine,Trash2,X}from'lucide-react';
 import type{Data,ProcessRelation,ProcessRelationType}from'./types';
 import{Link,errorMessage,number}from'./ui';
 import{config,mutate}from'./api';
@@ -11,7 +14,7 @@ import{ProcessNetwork}from'./ProcessNetwork';
 import{demoValueChains}from'./demo-samples';
 import'./process-map.css';
 
-export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>}){
+export function ProcessMap({data,refresh,controls}:{data:Data;refresh:()=>Promise<void>;controls?: HTMLElement|null}){
  const editable=data.user.role==='ADMIN';
  const demo=editable&&config.mode==='public'&&!config.authEnabled;
  const [overlay,setOverlay]=useState<RelationOverlay>(()=>demo?loadProcessRelationOverlay(data):{additions:[],updates:[],deletedIds:[]});
@@ -39,6 +42,7 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
   setBusy(true);setError('');setMessage('');
   try{
    if(demo){
+    if(config.demoManagement)await requireDemoAdmin();
     const next=upsertDraftRelation(overlay,data.relations??[],{...item,id:item.id??'local-'+crypto.randomUUID(),content_status:'DRAFT'});
     writeOverlay(next);
    }else{
@@ -53,7 +57,7 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
   if(!window.confirm('این ارتباط از نقشه فرآیندها حذف شود؟'))return;
   setBusy(true);setError('');setMessage('');
   try{
-   if(demo)writeOverlay(removeDraftRelation(overlay,data.relations??[],rel.id));
+   if(demo){if(config.demoManagement)await requireDemoAdmin();writeOverlay(removeDraftRelation(overlay,data.relations??[],rel.id));}
    else{await mutate('relations/'+rel.id,'DELETE');await refresh();}
    setMessage(demo?'حذف ارتباط فقط در همین مرورگر ثبت شد.':'ارتباط حذف شد.');
   }catch(err){setError(errorMessage(err));}finally{setBusy(false);}
@@ -73,7 +77,7 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
    </div>
    <select className="pm-department-filter" aria-label="دپارتمان نقشه" value={department} onChange={e=>{const value=e.target.value;setDepartment(value);if(value){const first=processes.find(p=>p.owner_org_unit_id===value);if(first)setFocus(first.id);}}}><option value="">همه دپارتمان‌ها</option>{departments.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>
    {(editable||config.demoManagement)&&<div className="process-map-toolbar-actions">
-    {editable&&<button className="primary process-map-add" onClick={()=>{setEdit(null);setError('');}}><Plus size={16}/>تعریف ارتباط</button>}
+    {editable&&(controls&&createPortal(<EditAction label="ویرایش ارتباطات" onClick={()=>{setEdit(null);setError('');}}/>,controls))}
     {config.demoManagement&&<button type="button" className="secondary pm-unlinked-button" onClick={()=>setUnlinkedOpen(true)}>فرآیندهای بدون ارتباط · {number.format(unlinked.length)}</button>}
    </div>}
   </div>
@@ -111,8 +115,11 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
      {editable&&<div className="process-map-actions"><button aria-label={'ویرایش ارتباط با '+(other?.name??'')} onClick={()=>{setEdit(r);setError('');}}><PenLine size={15}/></button><button aria-label={'حذف ارتباط با '+(other?.name??'')} disabled={busy} onClick={()=>void remove(r)}><Trash2 size={15}/></button></div>}
     </article>;}):<div className="pm-empty-relations"><Link2 size={24}/><strong>ارتباطی ثبت نشده است</strong><p>این فرآیند در نقشه مستقل است.</p></div>}</div>
   </Modal>}
-  {editable&&edit!==undefined&&<div className="process-map-modal-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setEdit(undefined);}}><form className="process-map-form layout-dialog layout-scroll" role="dialog" aria-modal="true" aria-label="تعریف ارتباط فرآیندها" onSubmit={e=>void save(e)}>
-   <header><h2>{edit?'ویرایش ارتباط فرآیندها':'تعریف ارتباط جدید'}</h2><button type="button" className="icon-button" aria-label="بستن فرم ارتباط" onClick={()=>setEdit(undefined)}><X size={20}/></button></header>
+  {editable&&edit!==undefined&&<div className="process-map-modal-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setEdit(undefined);}}><form key={edit?.id??'new'} className="process-map-form layout-dialog layout-scroll" role="dialog" aria-modal="true" aria-label="ویرایش ارتباطات" onSubmit={e=>void save(e)}>
+   <header><h2>ویرایش ارتباطات</h2><button type="button" className="icon-button" aria-label="بستن فرم ارتباط" onClick={()=>setEdit(undefined)}><X size={20}/></button></header>
+   <label>ارتباط<select aria-label="انتخاب ارتباط" value={edit?.id??''} onChange={event=>setEdit(relations.find(row=>row.id===event.target.value)??null)}>
+     <option value="">تعریف ارتباط جدید</option>{relations.filter(row=>row.id).map(row=><option value={row.id} key={row.id}>{byId.get(row.source_process_id)?.name} ← {byId.get(row.target_process_id)?.name}</option>)}
+   </select></label>
    <label>فرآیند مبدأ<select name="source_process_id" required defaultValue={edit?.source_process_id??current?.id??''}>{processes.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
    <label>نوع ارتباط<select name="relation_type" required defaultValue={edit?.relation_type??'RELATED'}>{Object.entries(processRelationTypes).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
    <label>فرآیند مقصد<select name="target_process_id" required defaultValue={edit?.target_process_id??processes.find(p=>p.id!==current?.id)?.id}>{processes.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

@@ -1,9 +1,10 @@
+import {requireDemoAdmin} from './demo-auth';
 import {mayViewReports} from './demo-access';
 import {useDemoPreference} from './demo-preferences';
 import {loadPortfolio} from './okr/portfolio-storage';
 import {activeKpiTargets} from './okr/kpi-targets';
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
-import {LayoutDashboard, ClipboardList, Plus, Save, Pencil, Trash2, X} from 'lucide-react';
+import {LayoutDashboard, ClipboardList, Plus, Save, Pencil, Trash2, Eraser} from 'lucide-react';
 import type {Data, KPI} from './types';
 import {latestPerPeriod} from './kpi-periods';
 import {Modal} from './Modal';
@@ -18,7 +19,7 @@ type Theme = 'ocean' | 'forest' | 'sunset';
 type Card = {id: string; kpiId: string; kind: ChartKind; theme?: Theme; labels?: boolean};
 type Revision = {value: number; note: string; actor: string; savedAt: string};
 type Measurement = {kpiId: string; date: string; revisions: Revision[]};
-type Model = {cards: Card[]; measurements: Measurement[]; reports: PowerBiReport[]; samplesInitialized: boolean; sampleVersion?: number};
+type Model = {cards: Card[]; measurements: Measurement[]; reports: PowerBiReport[]; hiddenReportIds?: string[]; samplesInitialized: boolean; sampleVersion?: number};
 
 const empty: Model = {cards: [], measurements: [], reports: [], samplesInitialized: true};
 const charts = {line: 'خطی', bar: 'میله‌ای', pie: 'دایره‌ای'} as const;
@@ -74,7 +75,7 @@ export function readMonitoring(key: string, initial = empty): Model {
         return revisions.length?[{...row,revisions}]:[];
       });
       const occupied=new Set(measurements.map(row=>row.kpiId+':'+row.date));
-      const merged={...initial,cards:saved.samplesInitialized?saved.cards:initial.cards,reports,measurements:[...measurements,...initial.measurements.filter(row=>!occupied.has(row.kpiId+':'+row.date))]};
+      const merged={...initial,cards:saved.samplesInitialized?saved.cards:initial.cards,reports,hiddenReportIds:saved.hiddenReportIds,measurements:[...measurements,...initial.measurements.filter(row=>!occupied.has(row.kpiId+':'+row.date))]};
       try{localStorage.setItem(key,JSON.stringify(merged));}catch{}
       return merged;
     }
@@ -103,15 +104,15 @@ const reportSamples: PowerBiReport[] = [
   ['learning','آموزش و مهارت کارکنان','منابع انسانی','پوشش آموزش ایستگاه‌های کاری و وضعیت اعتبار گواهی‌های مهارتی.'],
 ].map(([id,name,area,description])=>({id:'sample-'+id,name,area,description,embed:'',guide:''}));
 
-function visibleReports(reports: PowerBiReport[]) {
+function visibleReports({reports, hiddenReportIds = []}: Model) {
   if(!config.demoManagement)return reports;
   const byId=new Map([samplePowerBiReport,...reportSamples].map(report=>[report.id,report]));
   for(const report of reports)byId.set(report.id,report);
-  return [...byId.values()];
+  return [...byId.values()].filter(report => !hiddenReportIds.includes(report.id));
 }
 
 export function availablePowerBiReports(data: Data) {
-  return mayViewReports(data) ? visibleReports(readMonitoring(storageKey(data)).reports) : [];
+  return mayViewReports(data) ? visibleReports(readMonitoring(storageKey(data))) : [];
 }
 
 export function latestKpiValue(data: Data, id: string) {
@@ -191,6 +192,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
       && typeof card.kpiId === 'string' && Object.hasOwn(charts, card.kind)) : model.cards);
   const cards = (data.user.personId ? preference.value ?? [] : model.cards).filter(card=>data.kpis.some(kpi=>kpi.id===card.kpiId));
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
+  const [reportActions, setReportActions] = useState<HTMLDivElement | null>(null);
   const [selectedTab, setTab] = useState(tabFromUrl);
   const showReports = mayViewReports(data);
   const tab = selectedTab === 'power-bi' && !showReports ? 'dashboard' : selectedTab;
@@ -237,6 +239,17 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
     }
   }
 
+  async function authorizeReportChange(change: (saved: Model) => Model, success: string) {
+    if (!admin) return false;
+    try {
+      await requireDemoAdmin();
+      return update(change, success);
+    } catch {
+      setMessage({text:'برای ثبت تغییر، نشست معتبر مدیر دمو لازم است.', error:true});
+      return false;
+    }
+  }
+
   function saveMeasurement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!admin || !selected || !entryDate || !value.trim() || !Number.isFinite(Number(value))) return;
@@ -277,12 +290,13 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
         {tabs.filter(([id])=>id!=='power-bi'||showReports).map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
       </nav>
+      {tab === 'power-bi' && <div className="report-toolbar-actions" ref={setReportActions}/>}
       {tab === 'dashboard' && <div className="kpi-date-filters">
         <JalaliDatePicker label="از تاریخ" shortLabel="از" value={start} onChange={setStart}/>
         <JalaliDatePicker label="تا تاریخ" shortLabel="تا" value={end} onChange={setEnd}/>
         <button type="button" className="secondary kpi-clear-dates" disabled={!start&&!end}
-          aria-label="پاک کردن فیلتر تاریخ" title="پاک کردن فیلتر تاریخ"
-          onClick={()=>{setStart('');setEnd('');}}><X size={16} aria-hidden="true"/><span>پاک کردن فیلتر تاریخ</span></button>
+          aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
+          onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
       </div>}
       {tab === 'profiles'&&<button type="button" className="secondary" aria-expanded={entryOpen}
         onClick={()=>setEntryOpen(!entryOpen)}><Save size={16}/>ثبت مقادیر</button>}
@@ -347,7 +361,9 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
         <button type="button" className="secondary" onClick={() => setCardDraft(null)}>انصراف</button></div>
       </form></Modal>}
     </>}
-    {tab === 'power-bi' && <PowerBiReports reportId={reportId} reports={visibleReports(model.reports)} canManage={admin}
-      onAdd={report => update(saved => ({...saved, reports: [...saved.reports.filter(item=>item.id!==report.id), report]}), 'داشبورد ذخیره شد.')}/>}
+    {tab === 'power-bi' && <PowerBiReports reportId={reportId} reports={visibleReports(model)} canManage={admin} controls={reportActions}
+      onAdd={report => authorizeReportChange(saved => ({...saved, reports: [...saved.reports.filter(item=>item.id!==report.id), report]}), 'داشبورد ذخیره شد.')}
+      onDelete={report => authorizeReportChange(saved => ({...saved, reports: saved.reports.filter(item=>item.id!==report.id),
+        hiddenReportIds: [...new Set([...(saved.hiddenReportIds ?? []), report.id])]}), 'داشبورد حذف شد.')}/>}
   </div>;
 }

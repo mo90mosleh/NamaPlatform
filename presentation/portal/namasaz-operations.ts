@@ -125,6 +125,22 @@ export function namasazOperations(data: Data): {title: string; operations: Opera
             process_id: v.record, updated_at: new Date().toISOString()} as Profile;
           return save({profiles: [...data.profiles.filter(item => item.process_id !== v.record), row]}, '/processes/' + v.record);
         }},
+      {title: 'ویرایش گروه معماری', fields: [select('record', 'گروه معماری', groups), input('name', 'نام گروه'),
+        input('code', 'کد گروه', true), select('parent_id', 'گروه بالادست', groups, true), input('summary', 'شرح گروه', true)],
+        defaults: record => defaults([input('name', ''), input('code', ''), input('parent_id', ''), input('summary', '')],
+          data.nodes.find(row => row.kind === 'GROUP' && row.id === record)),
+        prepare(v) {
+          const group = data.nodes.find(row => row.kind === 'GROUP' && row.id === v.record);
+          if (!group) throw Error('گروه معماری پیدا نشد.');
+          if (v.code) unique(data.nodes, v.code, group.id);
+          const seen = new Set([group.id]);
+          for (let parent = nullable(v.parent_id); parent; parent = data.nodes.find(row => row.id === parent)?.parent_id ?? null) {
+            if (seen.has(parent)) throw Error('انتخاب این گروه بالادست چرخه ایجاد می‌کند.');
+            seen.add(parent);
+          }
+          return save({nodes: data.nodes.map(row => row.id === group.id ? {...row, name:v.name, code:nullable(v.code),
+            parent_id:nullable(v.parent_id), summary:nullable(v.summary), updated_at:new Date().toISOString()} : row)}, '/architecture');
+        }},
     ]},
     {title: 'شاخص‌ها', operations: [
       {title: 'تعریف شاخص و شناسنامه', fields: kpiFields, prepare: v => kpiRecord(v, false)},

@@ -134,3 +134,52 @@
   .layout-list .layout-table thead th { position: sticky; inset-block-start: 0; z-index: 1; }
   .app.chart-focus-mode .interactive-chart.layout-canvas { min-block-size: var(--layout-canvas-min); }
 }
+
+/* Shared admin action in the inline-end slot of RTL toolbars. */
+.section-edit-action.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 7px;
+  min-block-size: 40px;
+  margin-inline-start: auto;
+  padding-inline: 12px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--action, var(--brand));
+  font-size: 12px;
+  font-weight: 700;
+}
+.section-edit-action.secondary:hover { border-color: currentColor; }
+.chart-header-switches .section-edit-action { order: 6; }
+.process-toolbar-controls, .report-toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--layout-gap);
+  margin-inline-start: auto;
+}
+.process-toolbar-controls:empty, .report-toolbar-actions:empty { display: none; }
+.management-dialog-header, .okr-settings-tabs { display: flex; align-items: center; gap: var(--layout-gap); }
+.management-dialog-header { justify-content: space-between; margin-block-end: 10px; }
+.chart-management, .record-editor { inline-size: min(58rem, 100%); padding: var(--layout-gutter); }
+
+.organization-settings .settings-panel { max-inline-size: 72rem; }
+.organization-settings .organization-settings-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--layout-gap);
+  max-inline-size: none;
+  margin-block-start: 16px;
+}
+.organization-settings-fields, .organization-settings-logo { display: grid; gap: 12px; min-inline-size: 0; }
+.organization-settings-logo .logo-preview { max-inline-size: none; }
+.organization-settings-save { grid-column: 1 / -1; display: grid; justify-items: end; gap: 8px; }
+
+@media (max-width: 760px) {
+  .section-edit-action.secondary { min-block-size: 44px; }
+  .organization-settings .organization-settings-form { grid-template-columns: minmax(0, 1fr); }
+}
+.process-toolbar-controls .section-edit-action { order: 1; }

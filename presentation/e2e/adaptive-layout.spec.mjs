@@ -10,11 +10,11 @@ const sizes = [
   [1536, 960], [820, 1180], [390, 844], [320, 568],
 ];
 
-async function mountDemo(page) {
+async function mountDemo(page, admin = true) {
   // Exercise the real demo UI with repository data. Keep requests local to the test.
   const user = {
-    id: '32ed39ec-a99c-49df-a5d4-c804354d0378', email: 'admin@nama-demo.example',
-    aud: 'authenticated', app_metadata: {nama_demo_admin: true}, user_metadata: {},
+    id: '32ed39ec-a99c-49df-a5d4-c804354d0378', email: admin ? 'admin@nama-demo.example' : 'viewer@nama-demo.example',
+    aud: 'authenticated', app_metadata: {nama_demo_admin: admin}, user_metadata: {},
   };
   await page.addInitScript(user => localStorage.setItem('nama-demo-admin-session-v2', JSON.stringify({
     access_token: 'fixture-only', refresh_token: 'fixture-only',
@@ -86,8 +86,9 @@ test('responsive route /dashboard', async ({page}, info) => {
     });
     expect(overlaps).toBe(false);
     await goal.click();
-    await expect(goal.locator('..')).toHaveAttribute('open', '');
+    await expect(goal.locator('..')).not.toHaveAttribute('open', '');
     await goal.click();
+    await expect(goal.locator('..')).toHaveAttribute('open', '');
     if ([1024, 1920, 3840, 390].includes(width)) await capture(page, info, 'dashboard-' + width);
   }
 });
@@ -300,4 +301,194 @@ test('Namasaz opens a working operation and feedback history opens and closes', 
   await expect(feedback).toBeVisible();
   await feedback.getByRole('button', {name:'بستن بازخورد'}).click();
   await expect(feedback).toHaveCount(0);
+});
+
+test('admin toolbars, goals and organization settings fit the requested viewports', async ({page}, info) => {
+  await mountDemo(page);
+  for (const viewport of [{width:1368,height:743},{width:390,height:844}]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/#/dashboard');
+    const groups = page.locator('.dashboard-goal-block');
+    await expect(groups.first().locator('h3')).toBeVisible();
+    await expect(groups.first().locator('.dashboard-goal[open] summary progress').first()).toBeVisible();
+    expect(await groups.evaluateAll(nodes => nodes.every(node =>
+      node.firstElementChild.tagName === 'H3' && [...node.querySelectorAll('.dashboard-goal')].every(goal =>
+        goal.firstElementChild.tagName === 'SUMMARY' && goal.open)))).toBe(true);
+    await capture(page,info,'goals-'+viewport.width);
+    await page.goto('/#/settings');
+    const save = page.getByRole('button', {name:'ذخیره تغییرات'});
+    await expect(save).toBeVisible();
+    if (viewport.width > 760) {
+      await expect(save).toBeInViewport();
+      expect(await page.locator('#main').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(2);
+    } else await save.scrollIntoViewIfNeeded();
+    await expectNoHorizontalOverflow(page);
+    await capture(page,info,'settings-'+viewport.width);
+    await save.click();
+    await expect(page.getByRole('status').filter({hasText:'تنظیمات سازمان ذخیره شد.'})).toBeVisible();
+  }
+
+  await page.setViewportSize({width:1368,height:743});
+  const editors = [
+    ['/organization/chart', 'ویرایش چارت', 'ویرایش چارت'],
+    ['/architecture', 'ویرایش معماری', 'ویرایش معماری'],
+    ['/process-governance/apqc', 'ویرایش APQC', 'ویرایش APQC'],
+    ['/process-map', 'ویرایش ارتباطات', 'ویرایش ارتباطات'],
+    ['/kpis/' + snapshot.kpis[0].id, 'ویرایش شاخص', 'ویرایش شاخص'],
+    ['/okr', 'تنظیمات OKR', 'تنظیمات OKR'],
+  ];
+  for (const [url, label, title] of editors) {
+    await page.goto('/#' + url);
+    const action = page.getByRole('button', {name:label,exact:true});
+    await expect(action).toBeVisible();
+    const position = await action.boundingBox();
+    expect(position.x + position.width / 2).toBeLessThan(1368 / 2);
+    if (label === 'ویرایش چارت') await capture(page,info,'chart-edit-1368');
+    await action.click();
+    const dialog = page.getByRole('dialog',{name:title,exact:true});
+    await expect(dialog).toBeVisible();
+    if (label === 'ویرایش چارت') {
+      await dialog.getByRole('button',{name:'افراد و تخصیص‌ها'}).click();
+      await expect(dialog.getByRole('button',{name:'افزودن شخص'})).toBeVisible();
+    }
+    if (label === 'ویرایش شاخص') await expect(dialog.getByLabel('نام شاخص',{exact:true})).toHaveValue(snapshot.kpis[0].name);
+    if (label === 'تنظیمات OKR') {
+      await expect(dialog.getByRole('button',{name:'دوره جدید'})).toBeVisible();
+      await dialog.getByRole('button',{name:'مدیریت محورهای استراتژیک'}).click();
+      await expect(dialog.getByLabel('نام محور جدید')).toBeVisible();
+      const axis = dialog.getByRole('checkbox').first();
+      await expect(axis).toBeChecked();
+      await axis.click();
+      await expect(dialog.getByRole('status')).toHaveText('محور استراتژیک غیرفعال شد.');
+      await expect(axis).not.toBeChecked();
+      await axis.click();
+      await expect(dialog.getByRole('status')).toHaveText('محور استراتژیک فعال شد.');
+    }
+  }
+  await page.goto('/#/processes/' + process.id);
+  await page.getByRole('button',{name:'ویرایش شناسنامه',exact:true}).click();
+  await expect(page.getByRole('button',{name:/ذخیره/}).first()).toBeVisible();
+  await page.goto('/#/admin');
+  await expect(page.locator('.admin-grid a[href="#/organization/chart"], .admin-grid a[href="#/processes"]')).toHaveCount(0);
+});
+
+test('Namasaz creates and edits a process over multiple turns and revises only its owner', async ({page}) => {
+  await mountDemo(page);
+  await page.goto('/#/namasaz');
+  await page.locator('.namasaz-card').first().click();
+  const send = () => page.getByRole('button',{name:'ارسال پاسخ',exact:true}).click();
+  const name = 'فرآیند آزمون مرحله‌ای';
+  await page.getByRole('button',{name:'تعریف فرآیند جدید',exact:true}).click();
+  await page.getByLabel('نام فرآیند',{exact:true}).fill(name);
+  await send();
+  await page.getByLabel('کد فرآیند',{exact:true}).fill('P-CI-130');
+  await send();
+  await page.getByLabel('گروه در معماری فرآیندها').selectOption({index:1});
+  await send();
+  await page.getByLabel('دپارتمان مالک').selectOption({index:1});
+  await send();
+  await page.getByLabel('شرح فرآیند').fill('شرح آزمایشی');
+  await send();
+  await page.getByLabel('درخواست اصلاح').fill('مالکش رو عوض کن');
+  await page.getByRole('button',{name:'اعمال درخواست'}).click();
+  const [ownerId] = await page.getByLabel('دپارتمان مالک').selectOption({index:2});
+  await send();
+  await page.getByRole('button',{name:'پیش‌نمایش تغییر'}).click();
+  await page.getByRole('button',{name:'ثبت تغییر',exact:true}).click();
+  await expect(page.getByRole('heading',{name:/ثبت شد/})).toBeVisible();
+
+  await page.getByRole('button',{name:'ویرایش فرآیند',exact:true}).click();
+  await page.getByRole('combobox',{name:'فرآیند',exact:true}).selectOption({label:name});
+  await send();
+  await expect(page.getByLabel('نام فرآیند',{exact:true})).toHaveValue(name);
+  await page.getByLabel('نام فرآیند',{exact:true}).fill(name + ' ویرایش‌شده');
+  await send();
+  await page.getByRole('button',{name:'شرح فرآیند · شرح آزمایشی',exact:true}).click();
+  await page.getByLabel('شرح فرآیند').fill('شرح اصلاح‌شده');
+  await send();
+  await page.getByRole('button',{name:'پیش‌نمایش تغییر'}).click();
+  await page.getByRole('button',{name:'ثبت تغییر',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'ثبت شد · ویرایش فرآیند'})).toBeVisible();
+  const result = page.getByRole('link',{name:'مشاهدهٔ نتیجه در نما'});
+  await result.click();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:name+' ویرایش‌شده'})).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('nama-demo-edits-v1')).nodes.find(node=>node.code==='P-CI-130'));
+  expect(saved).toMatchObject({owner_org_unit_id:ownerId,summary:'شرح اصلاح‌شده'});
+});
+
+test('Power BI cancel and confirm affect only the registry card and survive reload', async ({page}) => {
+  await mountDemo(page);
+  await page.goto('/#/kpis?tab=power-bi');
+  const add = page.locator('.module-toolbar').getByRole('button',{name:'افزودن داشبورد'});
+  await add.click();
+  await expect(page.getByLabel('نام داشبورد')).toBeVisible();
+  await add.click();
+  await expect(page.getByLabel('نام داشبورد')).toHaveCount(0);
+  const card = 'فروش و سفارش‌ها';
+  const remove = page.getByRole('button',{name:'حذف داشبورد '+card});
+  const confirm = page.getByRole('dialog',{name:'تأیید حذف داشبورد'});
+  await remove.click();
+  await expect(confirm.getByText(card,{exact:false})).toBeVisible();
+  await expect(page.locator('.power-bi-dialog[open]')).toHaveCount(0);
+  await confirm.getByRole('button',{name:'انصراف',exact:true}).click();
+  await expect(remove).toBeVisible();
+
+  // An expired/unauthorized server identity blocks changes even in a mounted admin view.
+  const denied = '**/auth/v1/user';
+  await page.route(denied, route=>route.fulfill({status:403,json:{message:'Access denied'}}));
+  await remove.click();
+  await confirm.getByRole('button',{name:'حذف',exact:true}).click();
+  await expect(confirm.getByRole('alert')).toBeVisible();
+  await confirm.getByRole('button',{name:'انصراف',exact:true}).click();
+  await expect(remove).toBeVisible();
+  await page.unroute(denied);
+
+  await remove.click();
+  await confirm.getByRole('button',{name:'حذف',exact:true}).click();
+  await expect(remove).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.power-bi-grid')).toBeVisible();
+  await expect(page.getByText(card,{exact:true})).toHaveCount(0);
+  await expect(page.locator('.power-bi-open').first()).toBeVisible();
+});
+
+test('viewer cannot open management actions', async ({page}) => {
+  await mountDemo(page,false);
+  for (const [url,label] of [
+    ['/organization/chart','ویرایش چارت'], ['/architecture','ویرایش معماری'],
+    ['/process-governance/apqc','ویرایش APQC'], ['/process-map','ویرایش ارتباطات'],
+    ['/kpis/'+snapshot.kpis[0].id,'ویرایش شاخص'], ['/okr','تنظیمات OKR'],
+    ['/kpis?tab=power-bi','افزودن داشبورد'], ['/processes/'+process.id,'ویرایش شناسنامه'],
+  ]) {
+    await page.goto('/#'+url);
+    await expect(page.locator('#main')).toBeVisible();
+    await expect(page.getByRole('button',{name:label,exact:true})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:/حذف داشبورد/})).toHaveCount(0);
+  }
+  await page.goto('/#/settings');
+  await expect(page.getByRole('heading',{name:'دسترسی محدود'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'ذخیره تغییرات'})).toHaveCount(0);
+});
+
+test('mobile date control stays on one row and clears only the date filter', async ({page}) => {
+  await mountDemo(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#/kpis');
+  const controls = page.locator('.kpi-date-filters');
+  const start = controls.locator('summary[aria-label^="از تاریخ"]');
+  const end = controls.locator('summary[aria-label^="تا تاریخ"]');
+  const clear = controls.getByRole('button',{name:'پاک کردن تاریخ',exact:true});
+  await expect(clear).toBeDisabled();
+  const bounds = await Promise.all([start.boundingBox(),end.boundingBox(),clear.boundingBox()]);
+  const centres = bounds.map(({y,height})=>y+height/2);
+  expect(Math.max(...centres)-Math.min(...centres)).toBeLessThan(3);
+  await start.click();
+  await controls.locator('.jalali-calendar-days button').first().click();
+  await expect(clear).toBeEnabled();
+  await clear.click();
+  await expect(clear).toBeDisabled();
+  await expect(page.locator('.kpi-card-grid')).toBeVisible();
+  expect(new URL(page.url()).hash).toBe('#/kpis');
+  await expectNoHorizontalOverflow(page);
 });

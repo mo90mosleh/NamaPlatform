@@ -1,3 +1,4 @@
+import {EditAction} from '../EditAction';
 import {ObjectiveStatus as Status} from './ObjectiveStatus';
 import {Fragment} from 'react';
 import {Modal} from '../Modal';
@@ -47,7 +48,7 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const [expandedResults,setExpandedResults]=useState<Record<string,boolean>>({});
  const [search,setSearch]=useState(''),[scope,setScope]=useState('ALL');
  const [selectedId,setSelectedId]=useState<string|null>(linkedObjective?.id??null),[detailTab,setDetailTab]=useState<DetailTab>('results');
- const [form,setForm]=useState<FormKind>(null),[draft,setDraft]=useState<Draft>({}),[cycleManagerOpen,setCycleManagerOpen]=useState(false);
+ const [form,setForm]=useState<FormKind>(null),[draft,setDraft]=useState<Draft>({}),[cycleManagerOpen,setCycleManagerOpen]=useState(false),[settingsSection,setSettingsSection]=useState<'cycles'|'pillars'>('cycles');
  const [cycleDraft,setCycleDraft]=useState<CycleDraft>(initialCycleDraft);
  const [feedback,setFeedback]=useState(''),[error,setError]=useState('');
  const [today,setToday]=useState(()=>new Date());
@@ -349,24 +350,13 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   <div className="module-toolbar layout-toolbar">
    <nav className="process-workspace-tabs" aria-label="بخش‌های مدیریت OKR">{tabs.filter(t=>canEdit||t!=='monitor').map((t,i)=><button key={t} className={tab===t?'active':''} aria-label={titleByTab[t]} aria-current={tab===t?'page':undefined} onClick={()=>go(t==='strategy'?'/okr':'/okr?tab='+t)}>{i===0?<Network size={17}/>:i===1?<Target size={17}/>:<ChartColumnIncreasing size={17}/>}<span className="workspace-tab-label">{titleByTab[t]}</span><span className="workspace-tab-label-short" aria-hidden="true">{['مرور','اهداف','پایش'][i]}</span></button>)}</nav>
    <div className="okr-heading-actions"><label className="okr-cycle-control"><CalendarDays size={16}/><select aria-label="دوره OKR" value={cycle?.id??''} onChange={e=>{setActiveCycle(e.target.value);setSelectedId(null);setSelectedPillars([]);}}>{!portfolio.cycles.length&&<option value="">دوره‌ای تعریف نشده</option>}{portfolio.cycles.map(c=><option key={c.id} value={c.id}>{c.title} {c.status==='PLANNING'?'· برنامه‌ریزی':''}</option>)}</select><ChevronDown size={13}/></label>
-    {canEdit&&<button className="okr-button okr-button-muted" onClick={()=>{setSelectedId(null);setCycleManagerOpen(true);setError('');setFeedback('');}}><CalendarDays size={15}/>مدیریت دوره‌ها</button>}
     {canEdit&&<button className="okr-button okr-button-primary" onClick={()=>showForm('objective')}><Plus size={17}/>هدف جدید</button>}
+    {canEdit&&<EditAction label="تنظیمات OKR" onClick={()=>{setSelectedId(null);setSettingsSection('cycles');setCycleManagerOpen(true);setError('');setFeedback('');}}/>}
    </div>
   </div>
   {feedback&&<p className="okr-feedback" role="status">{feedback}<button onClick={()=>setFeedback('')} aria-label="بستن پیام">×</button></p>}
   {error&&!form&&<p className="okr-error" role="alert">{error}<button onClick={()=>setError('')}>×</button></p>}
-  {canEdit&&<details className="okr-pillar-management">
-   <summary>مدیریت محورهای استراتژیک</summary>
-   <p>محور غیرفعال برای هدف جدید قابل انتخاب نیست. اهداف قبلی آن در نقشه و گزارش‌ها باقی می‌مانند.</p>
-   <form onSubmit={addPillar}>
-    <label>نام محور جدید<input name="pillarName" maxLength={80} required/></label>
-    <button className="okr-button okr-button-primary" type="submit"><Plus size={16}/>افزودن محور</button>
-   </form>
-   {pillars.length?<ul>{pillars.map(axis=><li key={axis.name}><label>
-    <input type="checkbox" checked={axis.active} onChange={e=>togglePillar(axis.name,e.target.checked)} aria-label={'فعال بودن محور '+axis.name}/>
-    <span>{axis.name}</span><small>{axis.active?'فعال':'غیرفعال'}</small>
-   </label></li>)}</ul>:<p>هنوز محوری تعریف نشده است.</p>}
-  </details>}
+
 
   {!cycle&&<p className="okr-empty">برای شروع، از «مدیریت دوره‌ها» یک دوره هدف‌گذاری بسازید.</p>}
   {tab==='strategy'?strategy:tab==='goals'?goals:monitoring}
@@ -401,17 +391,33 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
    {detailTab==='links'&&<div className="okr-detail-body"><h3><ChartNoAxesCombined size={17}/>KPIهای مرتبط</h3>{selectedResults.filter(k=>k.kpiId&&data.kpis.some(item=>item.id===k.kpiId)).map(k=>{const linked=data.kpis.find(item=>item.id===k.kpiId)!;return <Link key={k.id} to={'/kpis/'+linked.id} className="okr-related-link" >{linked.name}<ArrowUpLeft size={16}/></Link>;})}{!selectedResults.some(k=>data.kpis.some(item=>item.id===k.kpiId))&&<p className="okr-empty">ارتباط KPI ثبت نشده است.</p>}<p className="okr-note">این پیوندها، ارتباط مستندشده را نمایش می‌دهند و نشان‌دهنده اثر علّی اثبات‌شده نیستند.</p></div>}
    {detailTab==='history'&&<div className="okr-detail-body">{portfolio.checkins.filter(c=>c.objectiveId===selected.id).slice().reverse().map(c=><div className="okr-history-row" key={c.id}><strong>{portfolio.keyResults.find(k=>k.id===c.keyResultId)?.title}</strong><small>{new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium'}).format(new Date(c.createdAt))}</small><p>{c.note||'ثبت مقدار نتیجه کلیدی'}</p><span>{number.format(c.previous)} ← {number.format(c.value)}</span></div>)}{!portfolio.checkins.some(c=>c.objectiveId===selected.id)&&<p className="okr-empty">هنوز تغییری برای این هدف ثبت نشده است.</p>}</div>}
   </Modal>}
-  {canEdit&&cycleManagerOpen&&<div className="okr-form-backdrop okr-cycle-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setCycleManagerOpen(false);}}><section className="okr-cycle-manager layout-dialog layout-scroll" role="dialog" aria-modal={form?undefined:true} aria-label="مدیریت دوره‌های OKR">
-    <header className="okr-cycle-manager-header"><div><h2>مدیریت دوره‌های OKR</h2><p>تمام دوره‌های تعریف‌شده را مرور کنید یا یک دوره جدید بسازید.</p></div><button className="okr-icon-button" aria-label="بستن مدیریت دوره‌ها" onClick={()=>setCycleManagerOpen(false)}><X size={19}/></button></header>
-    <div className="okr-cycle-manager-tools"><span>{number.format(portfolio.cycles.length)} دوره تعریف‌شده</span>{canEdit&&<button className="okr-button okr-button-primary" onClick={()=>showForm('cycle')}><Plus size={16}/>دوره جدید</button>}</div>
+  {canEdit&&cycleManagerOpen&&<div className="okr-form-backdrop okr-cycle-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setCycleManagerOpen(false);}}><section className="okr-cycle-manager layout-dialog layout-scroll" role="dialog" aria-modal={form?undefined:true} aria-label="تنظیمات OKR">
+    <header className="okr-cycle-manager-header"><div><h2>تنظیمات OKR</h2></div><button className="okr-icon-button" aria-label="بستن مدیریت دوره‌ها" onClick={()=>setCycleManagerOpen(false)}><X size={19}/></button></header>
+    <div className="layout-toolbar okr-settings-tabs" aria-label="بخش‌های تنظیمات OKR">
+      <button type="button" className="secondary" aria-pressed={settingsSection==='cycles'} onClick={()=>setSettingsSection('cycles')}>مدیریت دوره‌ها</button>
+      <button type="button" className="secondary" aria-pressed={settingsSection==='pillars'} onClick={()=>setSettingsSection('pillars')}>مدیریت محورهای استراتژیک</button>
+    </div>
+    {error&&!form&&<p className="okr-error" role="alert">{error}</p>}
     {feedback&&<p className="okr-feedback" role="status">{feedback}</p>}
+    {settingsSection==='pillars' ?   <section className="okr-pillar-management">
+   <p>محور غیرفعال برای هدف جدید قابل انتخاب نیست. اهداف قبلی آن در نقشه و گزارش‌ها باقی می‌مانند.</p>
+   <form onSubmit={addPillar}>
+    <label>نام محور جدید<input name="pillarName" maxLength={80} required/></label>
+    <button className="okr-button okr-button-primary" type="submit"><Plus size={16}/>افزودن محور</button>
+   </form>
+   {pillars.length?<ul>{pillars.map(axis=><li key={axis.name}><label>
+    <input type="checkbox" checked={axis.active} onChange={e=>togglePillar(axis.name,e.target.checked)} aria-label={'فعال بودن محور '+axis.name}/>
+    <span>{axis.name}</span><small>{axis.active?'فعال':'غیرفعال'}</small>
+   </label></li>)}</ul>:<p>هنوز محوری تعریف نشده است.</p>}
+  </section> : <>
+    <div className="okr-cycle-manager-tools"><span>{number.format(portfolio.cycles.length)} دوره تعریف‌شده</span>{canEdit&&<button className="okr-button okr-button-primary" onClick={()=>showForm('cycle')}><Plus size={16}/>دوره جدید</button>}</div>
     <div className="okr-cycle-list">{portfolio.cycles.map(c=>{const cycleObjectives=portfolio.objectives.filter(o=>o.cycleId===c.id),ids=new Set(cycleObjectives.map(o=>o.id)),countKrs=portfolio.keyResults.filter(k=>ids.has(k.objectiveId)).length,selectedCycle=c.id===cycle?.id;return <article key={c.id} className={'okr-cycle-item '+(selectedCycle?'selected':'')}>
       <div className="okr-cycle-item-heading"><h3>{c.title}</h3><span className={'okr-cycle-state '+(c.status==='ACTIVE'?'is-active':c.status==='CLOSED'?'is-closed':'is-planning')}>{c.status==='ACTIVE'?'فعال':c.status==='CLOSED'?'بسته‌شده':'برنامه‌ریزی'}</span></div>
       <p className="okr-cycle-dates"><CalendarDays size={15}/>{cycleDates(c.startDate,c.endDate)}</p>
       <div className="okr-cycle-counts"><span>{number.format(cycleObjectives.length)} هدف</span><span>{number.format(countKrs)} نتیجه کلیدی</span></div>
       <div className="okr-cycle-actions"><button className={'okr-button '+(selectedCycle?'okr-button-muted':'okr-button-primary')} onClick={()=>selectCycle(c.id)}>{selectedCycle?'دوره انتخاب‌شده':'مشاهده دوره'}<ChevronLeft size={15}/></button>{canEdit&&<button className="okr-button okr-button-muted" onClick={()=>showForm('cycle',{cycleId:c.id})}>ویرایش تاریخ‌ها</button>}</div>
     </article>;})}{!portfolio.cycles.length&&<p className="okr-empty">هنوز دوره‌ای تعریف نشده است. از «دوره جدید» شروع کنید.</p>}</div>
-    {canEdit&&demo&&<footer className="okr-cycle-manager-footer"><button className="okr-text-button" onClick={resetDemo}><RefreshCw size={14}/>بازنشانی داده‌های نمونه</button></footer>}
+    {canEdit&&demo&&<footer className="okr-cycle-manager-footer"><button className="okr-text-button" onClick={resetDemo}><RefreshCw size={14}/>بازنشانی داده‌های نمونه</button></footer>}</>}
    </section></div>}
   {canEdit&&form&&<div className="okr-form-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setForm(null);}}><form className="okr-form layout-dialog layout-scroll" onSubmit={saveForm} role="dialog" aria-label="فرم مدیریت OKR" aria-modal="true"><header><h2>{form==='checkin'?'ثبت Check-in':form==='kr'?'تعریف نتیجه کلیدی':form==='objective'?'هدف جدید':(draft.cycleId?'ویرایش دوره':'ایجاد دوره جدید')}</h2><button type="button" aria-label="بستن فرم" onClick={()=>setForm(null)}><X size={19}/></button></header>
    {form==='cycle'&&<><label>نام دوره<input name="title" required minLength={4} maxLength={70} placeholder="مثلاً بهار ۱۴۰۶" value={cycleDraft.title} onChange={e=>changeCycleName(e.target.value)}/></label><div className="okr-form-numbers"><label>تاریخ شروع (شمسی)<input name="startDate" inputMode="numeric" autoComplete="off" required placeholder="۱۴۰۶/۰۱/۰۱" value={cycleDraft.start} onChange={e=>setCycleDraft(prev=>({...prev,start:e.target.value,editedStart:true}))}/></label><label>تاریخ پایان (شمسی)<input name="endDate" inputMode="numeric" autoComplete="off" required placeholder="۱۴۰۶/۰۳/۳۱" value={cycleDraft.end} onChange={e=>setCycleDraft(prev=>({...prev,end:e.target.value,editedEnd:true}))}/></label></div><div className="okr-cycle-form-help"><span>با نامی مثل «بهار ۱۴۰۶» بازه به‌طور خودکار پیشنهاد می‌شود. می‌توانید هر دو تاریخ را تغییر دهید.</span>{suggestCycleDates(cycleDraft.title)&&<button type="button" className="okr-text-button" onClick={restoreCycleSuggestion}>بازگردانی تاریخ پیشنهادی</button>}</div></>}

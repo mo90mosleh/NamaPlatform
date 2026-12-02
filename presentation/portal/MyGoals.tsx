@@ -20,8 +20,8 @@ export function MyGoals({data}: {data: Data}) {
     : portfolio?.unitIds ?? [];
   const title = portfolio?.wholeOrg ? 'کل سازمان' : unitIds.map(unitName).join('، ');
   const groups = [
-    ...(portfolio?.wholeOrg ? [{id:null, label:'اهداف سازمان', collapsed:false}] : []),
-    ...unitIds.map(id=>({id,label:unitName(id),collapsed:Boolean(portfolio?.wholeOrg)})),
+    ...(portfolio?.wholeOrg ? [{id:null, label:'اهداف سازمان'}] : []),
+    ...unitIds.map(id=>({id,label:unitName(id)})),
   ];
   return <section className="panel dashboard-my-goals layout-column" aria-labelledby="dashboard-goals-title">
     <header><h2 id="dashboard-goals-title"><Target size={18}/>اهداف من</h2>
@@ -37,7 +37,7 @@ export function MyGoals({data}: {data: Data}) {
         const items = <ul>{goals.map(goal=>{
           const pace = objectivePace(portfolio,goal.id,today);
           return <li key={goal.id}>
-          <details className="dashboard-goal"><summary>
+          <details className="dashboard-goal" open><summary>
             <span>{goal.title}</span><span className="dashboard-goal-indicators"><ObjectiveStatus value={pace.status}/><GoalProgress value={pace.actual} label={'پیشرفت هدف ' + goal.title}/></span>
           </summary>
             {portfolio.keyResults.some(result=>result.objectiveId===goal.id) ?
@@ -49,9 +49,7 @@ export function MyGoals({data}: {data: Data}) {
               </li>)}</ul> : <p>نتیجهٔ کلیدی ثبت نشده.</p>}
           </details>
         </li>;})}</ul>;
-        return group.collapsed ? <details key={group.id} className="dashboard-goal-group">
-          <summary>{group.label}</summary>{items}
-        </details> : <section key={group.id ?? 'company'}><h3>{group.label}</h3>{items}</section>;
+        return <section className="dashboard-goal-block" key={group.id ?? 'company'}><h3>{group.label}</h3>{items}</section>;
       })}</div>}
   </section>;
 }

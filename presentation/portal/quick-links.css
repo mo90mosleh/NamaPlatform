@@ -109,3 +109,18 @@
 .dashboard-goal-progress { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .dashboard-goal-progress progress { width: clamp(42px, 10vw, 105px); height: 7px; accent-color: var(--brand, #116a65); }
 .dashboard-goal-progress b { min-width: 3ch; text-align: end; }
+
+.dashboard-goal-block {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  margin-block-end: 8px;
+}
+.dashboard-goal-block > h3 {
+  background: var(--surface-subtle);
+  border-block-end: 1px solid var(--line);
+  margin: 0;
+  padding: 6px 10px;
+}
+.dashboard-goal-block .dashboard-goal > summary { padding-inline: 10px; }
+.dashboard-goal-block .dashboard-goal li { align-items: start; }
+.dashboard-goal-block .dashboard-goal li > span:first-child { min-inline-size: 0; }
