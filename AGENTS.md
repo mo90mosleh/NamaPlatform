@@ -4,3 +4,6 @@
 - Reuse the shared shell, layout primitives and responsive tokens. Avoid unnecessary fixed dimensions and independent page-specific layout systems.
 - Preserve desktop and mobile responsiveness, RTL and existing functionality when changing visuals.
 - Test layout behavior after modifying existing pages. Update responsive regression tests when adding pages or major components.
+- Run the full Playwright suite on every push and pull request. Responsive and functional regressions must fail the CI check before Pages can deploy.
+- Add executable desktop and mobile coverage for each new route and routed mode. Keep the route coverage checker in sync with any dispatch changes.
+- Preserve existing feature assertions. Extend them for changed interactions and review the CI HTML report, screenshots, and traces when checks fail.

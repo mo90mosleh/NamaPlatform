@@ -54,3 +54,11 @@ Build, type check and run Playwright from `presentation`. Check the CSS viewport
 2. Port the layout tokens, primitives and React Flow resize hook. Map them onto RassanNama’s existing shell and components and resolve CSS precedence in that application.
 3. Opt routes into fill, list or intrinsic flow based on how each screen is used. Retain mobile and access-specific variants.
 4. Adapt the Playwright fixtures to RassanNama’s routes and data contracts. Run the same viewport and interaction checks in a separate branch, then validate real authentication and embedded reports in its test environment before any release.
+
+## Mandatory CI gate
+
+Every push and pull request runs the complete Chromium suite. A failing route coverage check, type check, build, or browser test fails the regression job. GitHub Pages deployment on `main` depends on that job. CI uploads HTML and JUnit reports, screenshots and failure traces.
+
+For a new route, add a Playwright test named `responsive route /your/path`. Use a valid concrete URL for a parameterized route and cover its routed modes. Assert identifiable page content and horizontal bounds on desktop and mobile. Add a tablet or short-window case where the layout changes. The coverage checker compares Playwright's discovered tests against literal paths and prefixes in `App.tsx` and the registered governance sections. Update the checker when routing registration changes, including when adding a route family outside those locations.
+
+A route rendering successfully is only a smoke check. For existing features, keep interaction assertions for objectives, chart portraits, process connections, assistants, login, feedback, and report embeds. When UI behavior changes, update the assertions to exercise the user action and verify the resulting state. Test fixtures cover layout and interactions without live data writes. The Pages workflow separately checks the actual deployed login screen and the expected fingerprinted stylesheet.

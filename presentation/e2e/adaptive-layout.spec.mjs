@@ -34,6 +34,18 @@ async function mountDemo(page) {
     new URL(route.request().url()).hostname.endsWith('.supabase.co') ? route.fallback() : route.abort());
 }
 
+async function mountStandardViewer(page, authEnabled = false) {
+  await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({response, body: html.replace(
+      '"demoManagement":true',
+      `"demoManagement":false,"snapshotPath":"/layout-fixture.json","authEnabled":${authEnabled}`,
+    )});
+  });
+  await page.route('**/layout-fixture.json', route => route.fulfill({json: snapshot}));
+}
+
 async function expectNoHorizontalOverflow(page) {
   const overflow = await page.locator('#app, .workspace-content, .layout-page').evaluateAll(elements =>
     elements.filter(element => element.scrollWidth > element.clientWidth + 2)
@@ -48,7 +60,7 @@ async function capture(page, info, name) {
   await info.attach(name, {path, contentType: 'image/png'});
 }
 
-test('dashboard fits when resized through the supported viewport matrix', async ({page}, info) => {
+test('responsive route /dashboard', async ({page}, info) => {
   await mountDemo(page);
   await page.goto('/#/dashboard');
   const goal = page.locator('.dashboard-goal summary').first();
@@ -108,7 +120,7 @@ const routeCases = [
 ];
 
 for (const [path, content] of routeCases) {
-  test(path, async ({page}) => {
+  test('responsive route ' + path, async ({page}) => {
     await mountDemo(page);
     await page.setViewportSize({width: 1024, height: 600});
     await page.goto('/#' + path);
@@ -120,7 +132,7 @@ for (const [path, content] of routeCases) {
   });
 }
 
-test('chart grows on resize, preserves manual zoom and switches chart modes', async ({page}, info) => {
+test('responsive route /organization/chart', async ({page}, info) => {
   await mountDemo(page);
   await page.setViewportSize({width: 1024, height: 600});
   await page.goto('/#/organization/chart');
@@ -139,6 +151,14 @@ test('chart grows on resize, preserves manual zoom and switches chart modes', as
   await expect.poll(async () => (await chart.boundingBox()).height).toBeGreaterThan(initial.height + 250);
   expect(await zoom()).toBeCloseTo(manual, 1);
   await expectNoHorizontalOverflow(page);
+  const portrait = chart.locator('.person-avatar-button:has(img)').first();
+  await expect(portrait).toBeVisible();
+  expect(await portrait.locator('img').evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  await portrait.click();
+  const contact = page.getByRole('dialog', {name:'اطلاعات همکار'});
+  await expect(contact).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(contact).toHaveCount(0);
   await capture(page, info, 'organization-chart');
   await page.getByRole('radiogroup', {name:'محتوای چارت'})
     .getByRole('radio', {name:'دپارتمان‌ها', exact:true}).click();
@@ -150,7 +170,14 @@ test('chart grows on resize, preserves manual zoom and switches chart modes', as
 test('login and recovery controls remain accessible in a short mobile viewport', async ({page}, info) => {
   await page.setViewportSize({width: 320, height: 480});
   await page.goto('/');
-  await expect(page.locator('.demo-login-page .dashboard-tour')).toBeVisible();
+  const slider = page.locator('.demo-login-page .dashboard-tour');
+  await expect(slider).toBeVisible();
+  await slider.getByRole('button', {name:'توقف اسلایدر'}).click();
+  const slide = slider.locator('.dashboard-slide');
+  const first = await slide.getAttribute('data-slide');
+  await slider.locator('.dashboard-slide-controls button[aria-pressed="false"]').first().click();
+  await expect(slide).not.toHaveAttribute('data-slide', first);
+  await expect(slide.locator('img')).toBeVisible();
   await page.getByRole('button', {name:'فراموشی رمز عبور', exact:true}).click();
   await expect(page.getByRole('button', {name:'ارسال پیوند بازیابی', exact:true})).toBeInViewport();
   await page.getByRole('button', {name:'بازگشت به ورود', exact:true}).click();
@@ -203,18 +230,16 @@ test('responsive KPI and OKR charts and the report dialog stay usable', async ({
 
 test('process relationship canvas fits initially and responds to a larger viewport', async ({page}, info) => {
   // The standard viewer renders the graph; the authenticated demo renders the value chains.
-  await page.route('http://127.0.0.1:4173/', async route => {
-    const response = await route.fetch();
-    const html = await response.text();
-    await route.fulfill({response, body: html.replace(
-      '"demoManagement":true', '"demoManagement":false,"snapshotPath":"/layout-fixture.json"',
-    )});
-  });
-  await page.route('**/layout-fixture.json', route => route.fulfill({json: snapshot}));
+  await mountStandardViewer(page);
   await page.setViewportSize({width: 1024, height: 600});
   await page.goto('/#/process-map');
   const network = page.locator('.process-map-network');
   await expect(network.locator('.react-flow__node').first()).toBeVisible();
+  const arrows = network.locator('.react-flow__edge-path[marker-end]');
+  await expect(arrows.first()).toBeAttached();
+  const marker = await arrows.first().getAttribute('marker-end');
+  expect(await network.evaluate((root, id) => root.querySelectorAll('marker').length > 0 &&
+    Boolean(document.getElementById(id)), /^url\(['"]?#([^'")]+)['"]?\)$/.exec(marker)?.[1])).toBe(true);
   const short = await network.boundingBox();
   await page.setViewportSize({width: 1536, height: 960});
   await expect.poll(async () => (await network.boundingBox()).height).toBeGreaterThan(short.height + 160);
@@ -249,4 +274,30 @@ test('process detail exposes readable RACI and DOA matrices on mobile', async ({
     await expect(matrix.locator('tbody button').first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
   }
+});
+
+test('responsive route /login', async ({page}) => {
+  await mountStandardViewer(page, true);
+  await page.goto('/#/login');
+  for (const viewport of [{width:1280, height:720}, {width:390, height:844}]) {
+    await page.setViewportSize(viewport);
+    await expect(page.getByRole('heading', {name:'ورود مدیریتی'})).toBeVisible();
+    await expect(page.getByLabel('رمز عبور', {exact:true})).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  }
+});
+
+test('Namasaz opens a working operation and feedback history opens and closes', async ({page}) => {
+  await mountDemo(page);
+  await page.goto('/#/namasaz');
+  await page.locator('.namasaz-card').first().click();
+  await page.locator('.namasaz-actions button').first().click();
+  await expect(page.locator('.namasaz-fields :is(input, select)').first()).toBeEnabled();
+  await expect(page.getByRole('button', {name:'پیش‌نمایش تغییر'})).toBeVisible();
+
+  await page.locator('.feedback-history').click();
+  const feedback = page.getByRole('dialog', {name:'یادداشت‌های بازخورد'});
+  await expect(feedback).toBeVisible();
+  await feedback.getByRole('button', {name:'بستن بازخورد'}).click();
+  await expect(feedback).toHaveCount(0);
 });

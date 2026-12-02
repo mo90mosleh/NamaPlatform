@@ -1,20 +1,17 @@
-name: Deploy demo to GitHub Pages
+name: Responsive checks and GitHub Pages
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
+
 jobs:
-  build:
+  responsive:
+    name: Responsive and functional regression tests
     runs-on: ubuntu-latest
     outputs:
-      artifact: ${{ steps.artifact.outputs.name }}
+      stylesheet: ${{ steps.build.outputs.stylesheet }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,31 +19,78 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: presentation/package-lock.json
-      - run: npm ci && npm run typecheck && npm run build
+      - run: npm ci
         working-directory: presentation
-      - run: npx playwright install --with-deps chromium
+      - name: Type check and build
+        id: build
         working-directory: presentation
-      - run: npm run test:e2e
+        run: |
+          npm run typecheck
+          npm run build
+          stylesheet=$(rg -o 'assets/main-[[:alnum:]]+\.css' pages/index.html)
+          test -f "pages/$stylesheet"
+          echo "stylesheet=$stylesheet" >> "$GITHUB_OUTPUT"
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: presentation
+      - name: Verify route coverage and run the complete browser suite
+        run: |
+          node scripts/check-route-coverage.mjs
+          npm run test:e2e
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const {stats} = JSON.parse(readFileSync('test-results/results.json', 'utf8'));
+          assert(stats.expected >= 33, 'The regression suite must execute at least 33 passing tests.');
+          assert.equal(stats.skipped + stats.unexpected + stats.flaky, 0, 'Every browser test must run and pass.');
+          console.log(`Verified ${stats.expected} passing browser tests with zero skipped, failed or flaky tests.`);
+          JS
         working-directory: presentation
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: responsive-layout-${{ github.run_attempt }}
-          path: presentation/test-results/
-      - id: artifact
-        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          path: |
+            presentation/test-results/
+            presentation/playwright-report/
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
-          name: ${{ steps.artifact.outputs.name }}
           path: presentation/pages
+
   deploy:
-    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: responsive
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          artifact_name: ${{ needs.build.outputs.artifact }}
+          node-version: 24
+          cache: npm
+          cache-dependency-path: presentation/package-lock.json
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: presentation
+      - name: Verify the deployed build and live sign-in screen
+        working-directory: presentation
+        env:
+          NAMA_DEMO_URL: ${{ steps.deploy.outputs.page_url }}
+          NAMA_EXPECTED_STYLESHEET: ${{ needs.responsive.outputs.stylesheet }}
+        run: node scripts/smoke-live-demo.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: live-demo-smoke-${{ github.run_attempt }}
+          path: presentation/test-results/
