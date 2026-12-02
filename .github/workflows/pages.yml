@@ -35,7 +35,7 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `stylesheet=${stylesheet}\n`);
           JS
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: bash scripts/setup-ci-browser.sh
         working-directory: presentation
       - name: Verify route coverage and run the complete browser suite
         run: |
@@ -85,7 +85,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: presentation/package-lock.json
-      - run: npm ci && npx playwright install --with-deps chromium
+      - run: npm ci && bash scripts/setup-ci-browser.sh
         working-directory: presentation
       - name: Verify the deployed build and live sign-in screen
         working-directory: presentation
