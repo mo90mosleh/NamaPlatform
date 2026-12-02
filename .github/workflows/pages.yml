@@ -10,6 +10,16 @@ jobs:
   responsive:
     name: Responsive and functional regression tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     outputs:
       stylesheet: ${{ steps.build.outputs.stylesheet }}
     steps:
@@ -20,6 +30,20 @@ jobs:
           cache: npm
           cache-dependency-path: presentation/package-lock.json
       - run: npm ci
+        working-directory: presentation
+      - name: Account policy unit tests
+        run: npm test
+        working-directory: presentation
+      - name: Account backend check, lint and tests
+        working-directory: presentation/supabase/functions/nama-accounts
+        run: |
+          npx --yes deno@2.9.6 check --frozen index.ts
+          npx --yes deno@2.9.6 lint
+          npx --yes deno@2.9.6 test --frozen --allow-env
+      - name: Account schema and RLS verification
+        env:
+          ACCOUNT_TEST_DATABASE: ${{ job.services.postgres.id }}
+        run: bash scripts/check-account-database.sh "$ACCOUNT_TEST_DATABASE"
         working-directory: presentation
       - name: Type check and build
         id: build

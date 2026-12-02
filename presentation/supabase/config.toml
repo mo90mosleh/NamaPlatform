@@ -1,0 +1,6 @@
+project_id = "nama-platform-demo"
+
+# Public login and recovery share this endpoint with operations that verify JWTs
+# against Auth and the database session on the server.
+[functions.nama-accounts]
+verify_jwt = false

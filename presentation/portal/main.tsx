@@ -19,3 +19,5 @@ import './workspace-frame.css';
 
 import './mobile-workspaces.css';
 import './adaptive-layout.css';
+
+import './account-lifecycle.css';

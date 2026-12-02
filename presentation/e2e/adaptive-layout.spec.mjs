@@ -492,3 +492,142 @@ test('mobile date control stays on one row and clears only the date filter', asy
   expect(new URL(page.url()).hash).toBe('#/kpis');
   await expectNoHorizontalOverflow(page);
 });
+
+async function lifecycleFixture(page, options = {}) {
+  if (options.signedIn !== false) await mountDemo(page, options.admin ?? true);
+  await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route=>{
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({response,body:html.replace('"demoManagement":true','"demoManagement":true,"accountLifecycle":true')});
+  });
+  const calls = [];
+  const accounts = [];
+  await page.route('https://fntidoyddwhwncplocno.supabase.co/rest/v1/nama_demo_accounts?*',route=>route.fulfill({json:accounts}));
+  await page.route('https://fntidoyddwhwncplocno.supabase.co/functions/v1/nama-accounts', async route=>{
+    const {action,personId,username,email,active,recipient,recoveryToken} = route.request().postDataJSON();
+    calls.push(action);
+    if (action === 'create') {
+      accounts.push({person_id:personId,username,email,active:false,user_id:crypto.randomUUID(),sso_provider:null});
+    }
+    if (action === 'status') accounts.find(item=>item.person_id===personId).active=active;
+    if (action === 'provider') return route.fulfill({json:{local:options.local ?? true}});
+    if (action === 'change-password') return route.fulfill({status:400,json:{message:'رمز عبور فعلی درست نیست.'}});
+    if (action === 'recover') return route.fulfill({status:503,json:{message:'بازیابی ایمیلی در دسترس نیست. با مدیر سامانه تماس بگیرید.'}});
+    if (action === 'finish-recovery') {
+      if (recoveryToken !== options.recovery || calls.filter(call=>call===action).length !== 1) {
+        return route.fulfill({status:400,json:{message:'پیوند بازیابی نامعتبر، منقضی یا استفاده‌شده است.'}});
+      }
+      return route.fulfill({json:{message:'رمز عبور تغییر کرد. دوباره وارد شوید.'}});
+    }
+    if (action === 'mail-read') return route.fulfill({json:{passwordConfigured:true,settings:{
+      enabled:true,host:'smtp.example.org',port:465,encryption:'tls',auth:true,
+      username:'mailer',sender:'sender@example.org',senderName:'نما',
+    }}});
+    if (action === 'mail-test' && recipient.startsWith('failed')) {
+      return route.fulfill({status:400,json:{message:'تحویل SMTP انجام نشد.'}});
+    }
+    return route.fulfill({json:{}});
+  });
+  return calls;
+}
+
+const disposablePassword = () => 'N'+crypto.randomUUID()+'7';
+
+test('account creation links person identity and requires explicit activation', async ({page})=>{
+  const calls = await lifecycleFixture(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#/admin/users');
+  await page.getByRole('button',{name:'ایجاد حساب',exact:true}).first().click();
+  const dialog = page.getByRole('dialog',{name:'ایجاد حساب'});
+  await dialog.getByLabel('جست‌وجوی شخص').fill(snapshot.persons[0].display_name);
+  await dialog.getByRole('combobox',{name:'شخص',exact:true}).selectOption(snapshot.persons[0].id);
+  await dialog.getByLabel('نام کاربری',{exact:true}).fill('lifecycle-fixture');
+  await dialog.getByLabel('ایمیل ورود',{exact:true}).fill('lifecycle@example.org');
+  const password = disposablePassword();
+  await dialog.locator('[name=password]').fill(password);
+  await dialog.locator('[name=confirm]').fill(password+'x');
+  await dialog.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('تکرار رمز عبور با رمز جدید یکسان نیست.');
+  expect(calls).not.toContain('create');
+  await dialog.locator('[name=confirm]').fill(password);
+  await dialog.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  const row = page.getByRole('row').filter({hasText:'lifecycle-fixture'});
+  await expect(row).toContainText(snapshot.persons[0].display_name);
+  await expect(row.getByRole('cell',{name:'غیرفعال',exact:true})).toBeVisible();
+  await row.getByRole('button',{name:'فعال کردن',exact:true}).click();
+  await expect(row.getByRole('cell',{name:'فعال',exact:true})).toBeVisible();
+  await row.getByRole('button',{name:'تنظیم رمز',exact:true}).click();
+  const reset = page.getByRole('dialog',{name:'تنظیم رمز حساب'});
+  await reset.locator('[name=password]').fill(password);
+  await reset.locator('[name=confirm]').fill(password);
+  await reset.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(reset.getByRole('status')).toHaveText('رمز عبور تغییر کرد.');
+  expect(calls).toContain('reset-password');
+  await expectNoHorizontalOverflow(page);
+});
+
+test('password menu respects provider and handles a rejected current password', async ({page})=>{
+  const calls = await lifecycleFixture(page);
+  await page.goto('/#/dashboard');
+  await page.locator('.profile-menu summary').click();
+  await page.getByRole('button',{name:'تغییر رمز عبور',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'تغییر رمز عبور'});
+  const password = disposablePassword();
+  for (const field of ['current','password','confirm']) await dialog.locator(`[name=${field}]`).fill(password);
+  await dialog.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('رمز عبور فعلی درست نیست.');
+  expect(calls).toContain('change-password');
+});
+
+test('external account has no self-service password action', async ({page})=>{
+  const calls = await lifecycleFixture(page,{admin:false,local:false});
+  await page.goto('/#/dashboard');
+  await expect.poll(()=>calls.filter(action=>action==='provider').length).toBeGreaterThan(0);
+  await page.locator('.profile-menu summary').click();
+  await expect(page.getByRole('button',{name:'تغییر رمز عبور',exact:true})).toHaveCount(0);
+});
+
+test('SMTP password stays masked and test delivery reflects the backend result', async ({page})=>{
+  await lifecycleFixture(page);
+  await page.goto('/#/settings');
+  await page.getByRole('button',{name:'تنظیمات ایمیل و SMTP'}).click();
+  const dialog = page.getByRole('dialog',{name:'تنظیمات ایمیل و SMTP'});
+  const password = dialog.locator('[name=smtpPassword]');
+  await expect(password).toHaveValue('');
+  await expect(password).toHaveAttribute('placeholder','••••••••');
+  await dialog.getByLabel('گیرندهٔ آزمایشی').fill('failed@example.org');
+  await dialog.getByRole('button',{name:'ارسال ایمیل آزمایشی'}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('تحویل SMTP انجام نشد.');
+  await dialog.getByLabel('گیرندهٔ آزمایشی').fill('accepted@example.org');
+  await dialog.getByRole('button',{name:'ارسال ایمیل آزمایشی'}).click();
+  await expect(dialog.getByRole('status')).toHaveText('سرور ایمیل پیام آزمایشی را پذیرفت.');
+});
+
+test('recovery reports unconfigured SMTP instead of claiming email delivery', async ({page})=>{
+  await lifecycleFixture(page,{signedIn:false});
+  await page.goto('/');
+  await page.getByRole('button',{name:'فراموشی رمز عبور'}).click();
+  await page.getByLabel('نام کاربری یا ایمیل').fill('lifecycle-fixture');
+  await page.getByRole('button',{name:'ارسال پیوند بازیابی'}).click();
+  await expect(page.getByRole('status')).toHaveText('بازیابی ایمیلی در دسترس نیست. با مدیر سامانه تماس بگیرید.');
+});
+
+test('recovery success returns to login and a reused link reports an error', async ({page})=>{
+  const recovery = crypto.randomUUID();
+  await lifecycleFixture(page,{signedIn:false,recovery});
+  const submit = async () => {
+    await page.goto('/#nama-recovery='+recovery);
+    await expect(page.getByRole('button',{name:'ثبت رمز جدید'})).toBeVisible();
+    const password = disposablePassword();
+    await page.locator('[name=password]').fill(password);
+    await page.locator('[name=confirm]').fill(password);
+    await page.getByRole('button',{name:'ثبت رمز جدید'}).click();
+  };
+  await submit();
+  await expect(page.getByRole('status')).toHaveText('رمز عبور تغییر کرد. دوباره وارد شوید.');
+  await expect(page.getByRole('button',{name:'ورود',exact:true})).toBeVisible();
+  await page.reload();
+  await submit();
+  await expect(page.getByRole('status')).toHaveText('پیوند بازیابی نامعتبر، منقضی یا استفاده‌شده است.');
+});

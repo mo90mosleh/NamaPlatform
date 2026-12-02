@@ -1,0 +1,13 @@
+.account-dialog { inline-size:min(29rem,100%); padding:var(--layout-gutter); }
+.account-dialog-wide { inline-size:min(47rem,100%); }
+.account-dialog > div { display:grid; gap:var(--layout-gap); }
+.account-form { display:grid; gap:10px; }
+.account-form label { display:grid; gap:4px; min-inline-size:0; }
+.account-form input:not([type=checkbox]), .account-form select { inline-size:100%; min-inline-size:0; }
+.account-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.account-form-grid > .form-actions { grid-column:1/-1; }
+.account-person { display:flex; align-items:center; gap:7px; }
+.account-tools { display:flex; margin-block-end:8px; }
+.nama-version { display:block; font-size:11px; color:var(--text-secondary,#536272); }
+.side .nama-version { margin-block-start:auto; text-align:center; }
+@media(max-width:760px) { .account-form-grid { grid-template-columns:minmax(0,1fr); } }

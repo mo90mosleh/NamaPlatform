@@ -1,3 +1,10 @@
+## Unreleased — NamaPlatform account lifecycle
+
+- Prepare person-linked user accounts, administrator and personal password dialogs, and SMTP-based recovery.
+- Add a Supabase Edge Function and session-aware database policies for management and authentication.
+- Display the centralized application version on login and in the desktop sidebar.
+- Keep the existing `v1.0.0` tag at its original baseline. The new backend and Pages rollout require environment validation.
+
 ## 2026-12-01 — Demo feedback fixes
 
 - Restore Namasaz with admin-only navigation and shared OKR saves/undo checks.

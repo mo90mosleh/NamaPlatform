@@ -1,0 +1,8 @@
+{
+  "nodeModulesDir": "none",
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.119.0",
+    "ipaddr.js": "npm:ipaddr.js@2.2.0",
+    "nodemailer": "npm:nodemailer@8.0.10"
+  }
+}
