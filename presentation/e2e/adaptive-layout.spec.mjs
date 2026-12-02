@@ -63,6 +63,7 @@ async function capture(page, info, name) {
 test('responsive route /dashboard', async ({page}, info) => {
   await mountDemo(page);
   await page.goto('/#/dashboard');
+  await expect(page.locator('#main-sidebar .nama-version')).toHaveText('v1.0.1');
   const goal = page.locator('.dashboard-goal summary').first();
   await expect(goal).toBeVisible();
   for (const [width, height] of sizes) {
@@ -171,6 +172,7 @@ test('responsive route /organization/chart', async ({page}, info) => {
 test('login and recovery controls remain accessible in a short mobile viewport', async ({page}, info) => {
   await page.setViewportSize({width: 320, height: 480});
   await page.goto('/');
+  await expect(page.locator('.demo-login-page .nama-version')).toHaveText('v1.0.1');
   const slider = page.locator('.demo-login-page .dashboard-tour');
   await expect(slider).toBeVisible();
   await slider.getByRole('button', {name:'توقف اسلایدر'}).click();

@@ -1,6 +1,6 @@
 # NamaPlatform account lifecycle release candidate
 
-The Pages frontend still uses Supabase Auth. The account lifecycle API is a Supabase Edge Function in `presentation/supabase/functions/nama-accounts`. The current Pages configuration leaves `accountLifecycle` disabled. Enable it only once the NamaPlatform demo database migration, Edge Function, session checks and mail delivery have been validated together. The existing `v1.0.0` tag points to `3f5cc564` and is immutable.
+The Pages frontend still uses Supabase Auth. The account lifecycle API is a Supabase Edge Function in `presentation/supabase/functions/nama-accounts`. The current Pages configuration leaves `accountLifecycle` disabled. Enable it only once the NamaPlatform demo database migration, Edge Function, session checks and mail delivery have been validated together. The release target is `v1.0.1`. The existing `v1.0.0` tag points to `3f5cc564` and is immutable.
 
 ## Accounts and access
 
@@ -24,13 +24,13 @@ The Edge runtime supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERV
 
 The application sends a Persian RTL email using a single-use Supabase recovery token. Requests are rate-limited and return a neutral Persian response regardless of account eligibility or relay outcome. The response describes handling of the request without claiming delivery. Disabled SMTP returns an explicit unavailable message. The fragment holding the recovery token is removed from the URL after the form opens. Recovery requires encrypted SMTP delivery, a local active account and a registered email. Configure the Auth OTP expiry for the demo and validate expiry and reuse with a disposable user.
 
-Before enabling the feature, review the demo project's native Auth recovery settings and test direct API behavior for external, inactive and revoked sessions. If native endpoints permit password changes or recovery outside these controls, keep the rollout disabled until the project has an effective restriction. Test mail through an approved relay in the actual Edge runtime.
+Before enabling the feature, review the demo project's native Auth recovery settings and test direct API behavior for external, inactive and revoked sessions. If native endpoints permit password changes or recovery outside these controls, keep the rollout disabled until the project has an effective restriction. Keep SMTP disabled for the release when relay credentials are unavailable. Administrator password resets and self-service changes are independent of SMTP. Before enabling email recovery, test mail through an approved relay in the actual Edge runtime. Real delivery remains unverified.
 
 ## Migration and rollback
 
 1. Confirm the project reference belongs to NamaPlatform. Record the deployed Pages commit and create a database backup using Supabase's supported backup procedure. Verify restore access. The local Git rollback point is `rollback/nama-before-account-lifecycle` at `e71746d`.
 2. Run `20261202130000_nama_account_lifecycle.sql` on a disposable project first. Verify existing shared and personal accounts retain access and inspect historical person links before validating the foreign key. Check direct API access after revocation, provider restrictions and all credential operations with disposable accounts.
-3. Deploy the Edge Function to the demo project with the versioned config. Verify the service credential grants, TLS and relay acceptance, then enable `accountLifecycle` in the Pages config and deploy through GitHub Actions. Keep existing account passwords during validation.
+3. Deploy the Edge Function to the demo project with the versioned config. Verify the service credential grants and hosted authentication flows, then enable `accountLifecycle` in the Pages config and deploy through GitHub Actions. Keep existing account passwords during validation.
 4. If rollback is needed, turn off the lifecycle flag and restore the earlier Pages artifact. To restore legacy account writes, restore the previous SQL grants and policies using the pre-migration backup as the source of truth. Keep new accounts, person links and mail settings in a protected backup. Do not overwrite credentials and sessions changed after the backup with an unreviewed full restore.
 
 ## Local verification

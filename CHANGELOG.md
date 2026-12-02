@@ -1,9 +1,10 @@
-## Unreleased — NamaPlatform account lifecycle
+## v1.0.1 — NamaPlatform account lifecycle candidate
 
 - Prepare person-linked user accounts, administrator and personal password dialogs, and SMTP-based recovery.
 - Add a Supabase Edge Function and session-aware database policies for management and authentication.
 - Display the centralized application version on login and in the desktop sidebar.
-- Keep the existing `v1.0.0` tag at its original baseline. The new backend and Pages rollout require environment validation.
+- Keep SMTP and email recovery off until a compatible relay is configured. Password changes and administrator resets use Supabase Auth independently.
+- Preserve the existing `v1.0.0` tag. The v1.0.1 tag and Pages rollout are pending hosted authentication and migration validation.
 
 ## 2026-12-01 — Demo feedback fixes
 
@@ -17,7 +18,7 @@
 
 # تاریخچه انتشار نما
 
-## v1.0.1
+## اصلاح پیشین فیلتر تاریخ دمو
 
 - فیلتر بازهٔ تاریخ داشبورد شاخص‌ها در موبایل یک‌خطی شد. انتخاب و پاک‌کردن تاریخ در عرض‌های ۳۲۰ تا ۷۶۰ پیکسل بررسی شد.
 - کامیت قبلی دمو برای بازگشت: `5a1270b0e70e0a67cccee9a8fd7362e5abc8ded3`.
