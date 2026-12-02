@@ -3,3 +3,5 @@ presentation/dist/
 presentation/pages/
 .env
 .env.*
+presentation/test-results/
+presentation/playwright-report/

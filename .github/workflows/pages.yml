@@ -24,6 +24,15 @@ jobs:
           cache-dependency-path: presentation/package-lock.json
       - run: npm ci && npm run typecheck && npm run build
         working-directory: presentation
+      - run: npx playwright install --with-deps chromium
+        working-directory: presentation
+      - run: npm run test:e2e
+        working-directory: presentation
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: responsive-layout-${{ github.run_attempt }}
+          path: presentation/test-results/
       - id: artifact
         run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
