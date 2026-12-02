@@ -48,15 +48,16 @@ try {
 } finally {
   await browser.close();
 }
-console.log(`Live demo passed desktop and mobile smoke checks with ${stylesheet}: ${url.href}`);
+const report = message => console.log((process.env.GITHUB_ACTIONS ? '::notice::' : '') + message);
+report(`Live demo passed desktop and mobile smoke checks with ${stylesheet}: ${url.href}`);
 
 async function probe(label, endpoint, headers) {
   try {
     const response = await fetch(endpoint, {headers, signal: AbortSignal.timeout(15_000)});
-    console.log(`${label}: HTTP ${response.status} (${response.ok ? 'reachable' : 'service access unverified'})`);
+    report(`${label}: HTTP ${response.status} (${response.ok ? 'reachable' : 'service access unverified'})`);
     await response.body?.cancel();
   } catch (error) {
-    console.log(`${label}: reachability unverified (${error.name})`);
+    report(`${label}: reachability unverified (${error.name})`);
   }
 }
 

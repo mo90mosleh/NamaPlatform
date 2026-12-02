@@ -27,9 +27,13 @@ jobs:
         run: |
           npm run typecheck
           npm run build
-          stylesheet=$(rg -o 'assets/main-[[:alnum:]]+\.css' pages/index.html)
-          test -f "pages/$stylesheet"
-          echo "stylesheet=$stylesheet" >> "$GITHUB_OUTPUT"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {appendFileSync, existsSync, readFileSync} from 'node:fs';
+          const stylesheet = readFileSync('pages/index.html', 'utf8').match(/assets\/main-[\w-]+\.css/)?.[0];
+          assert(stylesheet && existsSync('pages/' + stylesheet), 'Pages stylesheet is missing.');
+          appendFileSync(process.env.GITHUB_OUTPUT, `stylesheet=${stylesheet}\n`);
+          JS
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
         working-directory: presentation
@@ -43,7 +47,7 @@ jobs:
           const {stats} = JSON.parse(readFileSync('test-results/results.json', 'utf8'));
           assert(stats.expected >= 33, 'The regression suite must execute at least 33 passing tests.');
           assert.equal(stats.skipped + stats.unexpected + stats.flaky, 0, 'Every browser test must run and pass.');
-          console.log(`Verified ${stats.expected} passing browser tests with zero skipped, failed or flaky tests.`);
+          console.log(`::notice::Verified ${stats.expected} passing browser tests with zero skipped, failed or flaky tests.`);
           JS
         working-directory: presentation
       - uses: actions/upload-artifact@v4
