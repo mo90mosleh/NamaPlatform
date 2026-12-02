@@ -23,13 +23,13 @@ export function MyGoals({data}: {data: Data}) {
     ...(portfolio?.wholeOrg ? [{id:null, label:'اهداف سازمان', collapsed:false}] : []),
     ...unitIds.map(id=>({id,label:unitName(id),collapsed:Boolean(portfolio?.wholeOrg)})),
   ];
-  return <section className="panel dashboard-my-goals" aria-labelledby="dashboard-goals-title">
+  return <section className="panel dashboard-my-goals layout-column" aria-labelledby="dashboard-goals-title">
     <header><h2 id="dashboard-goals-title"><Target size={18}/>اهداف من</h2>
       {cycle && <p>{[cycle.title,title].filter(Boolean).join(' · ')}</p>}
     </header>
     {!portfolio ? <p role="status">دریافت اهداف من انجام نشد. صفحه را دوباره بار کنید.</p> :
       !portfolio.objectives.length ? <p>برای این دوره هدفی ثبت نشده.</p> :
-      <div className="dashboard-goal-groups">{groups.map(group=>{
+      <div className="dashboard-goal-groups layout-scroll">{groups.map(group=>{
         const goals = portfolio.objectives.filter(goal=>group.id
           ? goal.level==='DEPARTMENT' && goal.ownerUnitId===group.id
           : goal.level==='COMPANY' || !goal.ownerUnitId);

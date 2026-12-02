@@ -32,7 +32,6 @@
 .app.chart-focus-mode .chart-content{
  padding:10px 20px 18px;position:relative;
 }
-.app.chart-focus-mode .interactive-chart{height:calc(100dvh - 255px);min-height:400px}
 .app.chart-focus-mode .chart-header>.primary{flex:0 0 auto}
 .app.chart-focus-mode .chart-header>.tabs{flex-basis:100%}
 .app.chart-focus-mode .chart-header:has(.tabs){flex-wrap:wrap}
@@ -50,7 +49,6 @@
  .app.chart-focus-mode .chart-focus-controls{flex-wrap:wrap}
  .app.chart-focus-mode .chart-header-switches{flex:1 1 690px}
  .app.chart-focus-mode .chart-header-actions{margin-inline-start:0}
- .app.chart-focus-mode .interactive-chart{height:calc(100dvh - 295px)}
 }
 @media(max-width:760px){
  .app.has-module-title .topbar{
@@ -78,7 +76,6 @@
  }
  .app.chart-focus-mode .chart-content{padding:8px 10px 14px}
  .app.chart-focus-mode .chart-content>.chart-navigation-strip{position:static;width:auto;margin:0 0 9px;box-shadow:none}
- .app.chart-focus-mode .interactive-chart{height:calc(100dvh - 400px);min-height:320px}
 }
 @media(max-width:375px){
  .app.has-module-title .topbar .organization{gap:4px}
@@ -107,4 +104,3 @@
 .app.chart-focus-mode .chart-zoom-compact .flow-org-node .node-select strong { font-size:20px; line-height:1.25; }
 
 .app.chart-focus-mode .chart-header[hidden]{display:none}
-.app.chart-focus-mode .interactive-chart{height:calc(100dvh - 300px)}

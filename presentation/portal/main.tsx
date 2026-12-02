@@ -18,3 +18,4 @@ createRoot(feedbackMount).render(<>{!config.demoManagement && feedbackTool}<Guid
 import './workspace-frame.css';
 
 import './mobile-workspaces.css';
+import './adaptive-layout.css';

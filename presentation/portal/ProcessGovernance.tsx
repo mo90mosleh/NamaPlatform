@@ -11,7 +11,7 @@ import './process-governance.css';
 const labels = {apqc: 'طبقه‌بندی APQC', raci: 'ماتریس RACI', doa: 'ماتریس DOA'};
 
 function Matrix({columns, children}: {columns: ReactNode[]; children: ReactNode}) {
-  return <div className="governance-scroll" tabIndex={0} role="region" aria-label="جدول">
+  return <div className="governance-scroll layout-table" tabIndex={0} role="region" aria-label="جدول">
     <table><thead><tr>{columns.map((column, index) => <th scope="col" key={index}>{column}</th>)}</tr></thead>
     <tbody>{children}</tbody></table>
   </div>;

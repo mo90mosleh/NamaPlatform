@@ -106,11 +106,11 @@ export function DemoAccounts({data}: {data: Data}) {
     } catch (e) {setMessage(errorMessage(e));}
     finally {setBusy(false);}
   }
-  return <><Heading title="مدیریت کاربران" description="اشخاص چارت، کاربران نما هستند. دسترسی ورود هر شخص را از همین فهرست تنظیم کنید."/>
+  return <div className="layout-page layout-fill layout-list"><Heading title="مدیریت کاربران" description="اشخاص چارت، کاربران نما هستند. دسترسی ورود هر شخص را از همین فهرست تنظیم کنید."/>
     {message && <p className="alert" role="status">{message}</p>}
-    <section className="panel padded">
+    <section className="panel padded layout-column layout-grow">
       {!data.persons.length && <p>هنوز شخصی در چارت ثبت نشده است.</p>}
-      <div className="table-scroll"><table>
+      <div className="table-scroll layout-table" tabIndex={0}><table>
         <thead><tr><th>شخص</th><th>سمت و دپارتمان</th><th>وضعیت ورود</th><th>روش ورود</th><th>عملیات</th></tr></thead>
         <tbody>{data.persons.map(item => {
           const account = accountsByPerson.get(item.id);
@@ -143,5 +143,5 @@ export function DemoAccounts({data}: {data: Data}) {
           <button type="button" className="secondary" disabled={busy} onClick={()=>setPersonId('')}>انصراف</button></div>
       </form>
     </section>}
-  </>;
+  </div>;
 }

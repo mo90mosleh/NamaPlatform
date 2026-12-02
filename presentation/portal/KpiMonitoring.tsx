@@ -271,8 +271,8 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
     {data.kpis.map(kpi => <option key={kpi.id} value={kpi.id}>{kpi.name} ({kpi.code})</option>)}
   </select>;
 
-  return <div className={'kpi-workspace'+(tab==='dashboard'&&model.cards.length>0&&cards.length<=4?' kpi-workspace-fit':'')}>
-    <div className="module-toolbar">
+  return <div className={'kpi-workspace layout-page'+(tab==='dashboard'&&model.cards.length>0&&cards.length<=4?' kpi-workspace-fit layout-fill':tab==='profiles'&&!entryOpen?' layout-fill layout-list':'')}>
+    <div className="module-toolbar layout-toolbar">
       <nav className="process-workspace-tabs" aria-label="بخش‌های شاخص‌های عملکرد">
         {tabs.filter(([id])=>id!=='power-bi'||showReports).map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
@@ -316,7 +316,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
       {dateError && <p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
       {preference.error && <p role="alert" className="alert error">{preference.error}</p>}
       {!preference.disabled && !cards.length && <p className="panel empty-inline">برای ساخت داشبورد، اولین کارت را اضافه کنید.</p>}
-      <div className={'kpi-card-grid'+(cards.length<=4?' kpi-card-grid-compact':'')}>{cards.map(card => {
+      <div className={'kpi-card-grid layout-card-grid layout-grow'+(cards.length<=4?' kpi-card-grid-compact':'')}>{cards.map(card => {
         const kpi = data.kpis.find(item => item.id === card.kpiId);
         const rows = dashboardMeasurements.filter(row => row.kpiId === card.kpiId);
         return <section className="panel kpi-monitor-card" key={card.id}>

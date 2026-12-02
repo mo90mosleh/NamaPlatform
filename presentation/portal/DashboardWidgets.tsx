@@ -123,9 +123,9 @@ export function DashboardWidgets({data}:{data:Data}){
  const byPath=new Map(destinations(data).map(item=>[item.path,item]));
  const visits=recent(data).flatMap(path=>{const item=byPath.get(path);return item?[item]:[];});
  const hasGoals = Boolean(data.myGoals || data.user.personId || data.user.role==='ADMIN');
- return <div className={'dashboard-widgets'+(hasGoals?'':' dashboard-widgets-single')}>
+ return <div className={'dashboard-widgets layout-grow'+(hasGoals?' layout-split':' dashboard-widgets-single')}>
   {hasGoals && <MyGoals data={data}/>}
-  <section className="panel dashboard-recent"><h2><History size={18}/>آخرین بازدیدها</h2>
+  <section className="panel dashboard-recent layout-column"><h2><History size={18}/>آخرین بازدیدها</h2>
    {visits.length?<ol>{visits.map(item=><li key={item.path}><Link to={item.path}><span>{item.name}</span><small>{item.type}</small></Link></li>)}</ol>:<p className="empty-inline">هنوز بازدیدی ثبت نشده است.</p>}
   </section>
  </div>;

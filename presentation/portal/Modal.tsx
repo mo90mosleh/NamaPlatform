@@ -12,7 +12,7 @@ export function Modal({label, className, children, onClose}: {
   }, []);
 
   return createPortal(
-    <dialog ref={ref} className={className} aria-label={label}
+    <dialog ref={ref} className={className + ' layout-dialog layout-scroll'} aria-label={label}
       onCancel={event => {event.preventDefault();onClose();}}
       onClick={event => {if (event.target === event.currentTarget) onClose();}}>
       <div>{children}</div>

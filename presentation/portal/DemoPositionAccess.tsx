@@ -47,8 +47,8 @@ export function DemoPositionAccess({data}: {data: Data}) {
     } catch {setMessage('ذخیرهٔ مجوز انجام نشد. دوباره تلاش کنید.');}
     finally {setBusy(false);}
   }
-  return <><Heading title="دسترسی سمت‌ها" description="مشاهدهٔ فرآیندها و شاخص‌های مرتبط با سمت، دسترسی پایهٔ هر کاربر است."/>
-    <section className="panel padded"><div className="table-scroll"><table>
+  return <div className="layout-page layout-fill layout-list"><Heading title="دسترسی سمت‌ها" description="مشاهدهٔ فرآیندها و شاخص‌های مرتبط با سمت، دسترسی پایهٔ هر کاربر است."/>
+    <section className="panel padded layout-column layout-grow"><div className="table-scroll layout-table" tabIndex={0}><table>
       <thead><tr><th>سمت</th>{accessFields.map(field=><th key={field}>{labels[field]}</th>)}</tr></thead>
       <tbody>{positions.map(position=>{
         const row = rows.find(item=>item.position_id===position.id) ?? {position_id:position.id,...defaults};
@@ -57,5 +57,5 @@ export function DemoPositionAccess({data}: {data: Data}) {
             aria-label={position.title+'، '+labels[field]} onChange={event=>void save(row,field,event.target.checked)}/></td>)}
         </tr>;
       })}</tbody>
-    </table></div>{message && <p role="status">{message}</p>}</section></>;
+    </table></div>{message && <p role="status">{message}</p>}</section></div>;
 }

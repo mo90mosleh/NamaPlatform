@@ -127,9 +127,9 @@ export function Namasaz({data, refresh}: {data: Data; refresh: () => Promise<voi
     finally { setBusy(false); }
   }
 
-  return <div className="namasaz" dir="rtl">
+  return <div className="namasaz layout-page layout-fill" dir="rtl">
     <Heading title="نماساز" description="ساخت و ویرایش فرآیند، شاخص، ساختار سازمانی و هدف"/>
-    <div className="namasaz-grid">{modules.map((module, index) => {
+    <div className="namasaz-grid layout-card-grid">{modules.map((module, index) => {
       const Icon = icons[index];
       return <button className="panel namasaz-card" key={module.title} type="button" disabled={busy}
         aria-pressed={category === index} onClick={() => {setCategory(index); choose();}}>

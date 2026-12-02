@@ -66,8 +66,8 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
  const processCard = (node:Data['nodes'][number]) => <button key={node.id} type="button" className="pm-value-step" onClick={()=>{setUnlinkedOpen(false);reveal(node.id);}}>
   <bdi>{node.code}</bdi><span>{node.name}</span>
  </button>;
- return <div className="process-map">
-  <div className="process-map-tools">
+ return <div className="process-map layout-grow layout-column">
+  <div className="process-map-tools layout-toolbar">
    <div className="process-map-search-wrap"><label className="process-map-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="نام یا کد فرآیند" aria-label="جست‌وجوی فرآیند روی نقشه"/>{search&&<button className="icon-button" aria-label="پاک کردن جست‌وجو" onClick={()=>setSearch('')}><X size={14}/></button>}</label>
     {search.trim()&&<div className="pm-search-results" aria-label="نتایج جست‌وجوی نقشه">{filtered.length?filtered.map(p=><button key={p.id} onClick={()=>reveal(p.id)}><strong>{p.name}</strong><small>{data.units.find(u=>u.id===p.owner_org_unit_id)?.name??'بدون دپارتمان'} · {p.code}</small></button>):<p>فرآیندی پیدا نشد.</p>}</div>}
    </div>
@@ -78,8 +78,8 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
    </div>}
   </div>
   {message&&<p role="status" className="alert success">{message}</p>}{error&&edit===undefined&&<p role="alert" className="alert error">{error}</p>}
-  <div className="process-map-body">
-   {config.demoManagement ? <section className="panel process-map-canvas-panel pm-value-panel">
+  <div className="process-map-body layout-grow">
+   {config.demoManagement ? <section className="panel process-map-canvas-panel pm-value-panel layout-scroll">
     <div className="pm-chain-grid">
      {chains.map(({title,nodes}) => <section className="pm-chain" key={title}>
       <h2>{title}</h2>
@@ -89,7 +89,7 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
      </section>)}
     </div>
     {otherLinked.length>0&&<div className="pm-chain-extras">{otherLinked.map(processCard)}</div>}
-   </section> : <section className="panel process-map-canvas-panel">
+   </section> : <section className="panel process-map-canvas-panel layout-column">
     <ProcessNetwork data={data} relations={relations} focus={focus} search={search.trim()} department={department} onFocus={reveal}/>
    </section>}
   </div>
@@ -111,7 +111,7 @@ export function ProcessMap({data,refresh}:{data:Data;refresh:()=>Promise<void>})
      {editable&&<div className="process-map-actions"><button aria-label={'ویرایش ارتباط با '+(other?.name??'')} onClick={()=>{setEdit(r);setError('');}}><PenLine size={15}/></button><button aria-label={'حذف ارتباط با '+(other?.name??'')} disabled={busy} onClick={()=>void remove(r)}><Trash2 size={15}/></button></div>}
     </article>;}):<div className="pm-empty-relations"><Link2 size={24}/><strong>ارتباطی ثبت نشده است</strong><p>این فرآیند در نقشه مستقل است.</p></div>}</div>
   </Modal>}
-  {editable&&edit!==undefined&&<div className="process-map-modal-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setEdit(undefined);}}><form className="process-map-form" role="dialog" aria-modal="true" aria-label="تعریف ارتباط فرآیندها" onSubmit={e=>void save(e)}>
+  {editable&&edit!==undefined&&<div className="process-map-modal-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setEdit(undefined);}}><form className="process-map-form layout-dialog layout-scroll" role="dialog" aria-modal="true" aria-label="تعریف ارتباط فرآیندها" onSubmit={e=>void save(e)}>
    <header><h2>{edit?'ویرایش ارتباط فرآیندها':'تعریف ارتباط جدید'}</h2><button type="button" className="icon-button" aria-label="بستن فرم ارتباط" onClick={()=>setEdit(undefined)}><X size={20}/></button></header>
    <label>فرآیند مبدأ<select name="source_process_id" required defaultValue={edit?.source_process_id??current?.id??''}>{processes.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
    <label>نوع ارتباط<select name="relation_type" required defaultValue={edit?.relation_type??'RELATED'}>{Object.entries(processRelationTypes).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>

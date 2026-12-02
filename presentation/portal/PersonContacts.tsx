@@ -16,7 +16,7 @@ export function PersonContactDialog({people,personId,title,unit,data,mobile,onCl
  const mobileNumber=dialNumber(person?.phone),extension=dialNumber(person?.extension);
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice('شماره کپی شد.');}catch{setNotice('کپی خودکار انجام نشد؛ شماره را انتخاب و کپی کنید.');}}
  const positions=person?data.assignments.filter(a=>a.person_id===person.id).map(a=>data.positions.find(p=>p.id===a.position_id)).filter(p=>p!==undefined):[];
- return createPortal(<dialog ref={ref} className="person-contact-dialog" aria-labelledby="contact-title" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+ return createPortal(<dialog ref={ref} className="person-contact-dialog layout-dialog layout-scroll" aria-labelledby="contact-title" onCancel={e=>{e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
  <header><h2 id="contact-title">{person?'اطلاعات همکار':'افراد '+title}</h2><button type="button" className="icon-button" aria-label="بستن اطلاعات همکار" onClick={onClose}><X size={20}/></button></header>
  {person?<>{people.length>1&&<button className="text-button" onClick={()=>{setSelected(null);setNotice('');}}><ArrowRight size={16}/>همه افراد این جایگاه</button>}<div className="person-contact-heading"><Avatar key={person.id} person={person}/><div><h3>{person.display_name}</h3><p>{unit}</p></div></div>
  <ul className="person-contact-positions">{positions.map(p=><li key={p.id}>{p.title} · {data.units.find(u=>u.id===p.org_unit_id)?.name}</li>)}</ul>

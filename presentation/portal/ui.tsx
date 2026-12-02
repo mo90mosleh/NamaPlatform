@@ -24,6 +24,6 @@ export function BackButton(){
   <ArrowRight size={16}/><span>بازگشت</span></button>;
 }
 export function Link({to,children,className,ariaLabel}:{to:string;children:ReactNode;className?:string;ariaLabel?:string}){return <a href={config.mode==='public'?'#'+to:to} className={className} aria-label={ariaLabel} title={ariaLabel} onPointerEnter={()=>preloadRoute(to)} onFocus={()=>preloadRoute(to)} onClick={(e:MouseEvent)=>{if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();go(to);}}>{children}</a>;}
-export function Heading({title,description,action}:{title:string;description?:string;action?:ReactNode}){return <div className="heading" data-tour="page-heading"><div><h1>{title}</h1>{description&&<p>{description}</p>}</div>{action}</div>;}
+export function Heading({title,description,action}:{title:string;description?:string;action?:ReactNode}){return <div className="heading layout-toolbar" data-tour="page-heading"><div><h1>{title}</h1>{description&&<p>{description}</p>}</div>{action}</div>;}
 export function Empty({title,text}:{title:string;text:string}){return <section className="panel empty"><h2>{title}</h2><p>{text}</p></section>;}
 export const errorMessage=(e:unknown)=>e instanceof Error?e.message:'ارتباط برقرار نشد؛ دوباره تلاش کنید.';
