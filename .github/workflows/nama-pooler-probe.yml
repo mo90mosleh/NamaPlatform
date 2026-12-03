@@ -10,6 +10,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Check IPv4 DNS, TCP and verified PostgreSQL TLS
+        continue-on-error: true
         shell: bash
         run: |
           python3 - <<'PY'
@@ -45,3 +46,24 @@ jobs:
           except (OSError, RuntimeError) as exc:
               raise SystemExit(f"{stage} failed: {type(exc).__name__}: {exc}")
           PY
+      - name: Check official Supabase CA and hostname without credentials
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=aws-1-eu-central-1.pooler.supabase.com
+          ca=$(mktemp)
+          trap 'rm -f "$ca"' EXIT
+          curl --proto '=https' -fLsS --max-time 15 https://supabase.com/prod-ca-2021.crt -o "$ca"
+          printf '%s  -\n' 807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa | {
+            read -r expected _
+            actual=$(openssl x509 -in "$ca" -outform DER | sha256sum | cut -d' ' -f1)
+            test "$actual" = "$expected"
+          }
+          options=(-starttls postgres -connect "$host:5432" -servername "$host" -CAfile "$ca" -no-CApath -no-CAstore -verify_return_error -brief)
+          timeout 12 openssl s_client "${options[@]}" -verify_hostname "$host" </dev/null
+          if timeout 12 openssl s_client "${options[@]}" -verify_hostname wrong.invalid </dev/null >wrong-host.log 2>&1; then
+            echo "Unexpected acceptance of a wrong hostname"; exit 1
+          fi
+          grep -i 'hostname mismatch' wrong-host.log
+          echo "Supabase CA and real hostname verified, wrong hostname rejected. No login attempted."
