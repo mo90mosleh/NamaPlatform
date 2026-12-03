@@ -1,0 +1,47 @@
+name: NamaPlatform credential-free Session Pooler probe
+on:
+  push:
+    branches: [ops/nama-pooler-probe-20261203]
+    paths: [.github/workflows/nama-pooler-probe.yml]
+permissions: {}
+jobs:
+  tls-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check IPv4 DNS, TCP and verified PostgreSQL TLS
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import socket, ssl, struct
+          host, port = "aws-1-eu-central-1.pooler.supabase.com", 5432
+          stage = "IPv4 DNS"
+          try:
+              addresses = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+              print(f"IPv4 DNS: passed ({len(addresses)} addresses)")
+              stage = "TCP 5432"
+              last_error = None
+              for family, kind, proto, _, addr in addresses:
+                  try:
+                      with socket.socket(family, kind, proto) as sock:
+                          sock.settimeout(4)
+                          sock.connect(addr)
+                          print("TCP 5432: passed")
+                          stage = "PostgreSQL SSLRequest"
+                          sock.sendall(struct.pack("!II", 8, 80877103))
+                          if sock.recv(1) != b"S":
+                              raise RuntimeError("The endpoint did not accept PostgreSQL TLS")
+                          print("PostgreSQL SSLRequest: passed")
+                          stage = "verified TLS"
+                          with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as tls:
+                              print(f"Verified TLS: passed ({tls.version()})")
+                      break
+                  except OSError as exc:
+                      if stage != "TCP 5432":
+                          raise
+                      last_error = exc
+              else:
+                  raise last_error or RuntimeError("No IPv4 stream addresses")
+          except (OSError, RuntimeError) as exc:
+              raise SystemExit(f"{stage} failed: {type(exc).__name__}: {exc}")
+          PY
