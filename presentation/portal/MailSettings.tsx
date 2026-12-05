@@ -3,7 +3,7 @@ import {accountRequest} from './account-lifecycle';
 import {errorMessage} from './ui';
 import {Modal} from './Modal';
 
-const defaults = {enabled:false,host:'',port:465,encryption:'tls',auth:true,username:'',sender:'',senderName:'نما'};
+const defaults = {enabled:false,host:'',port:465,encryption:'tls',auth:true,allowPlainAuth:false,username:'',sender:'',senderName:'نما'};
 type MailState = {settings?:typeof defaults;passwordConfigured:boolean;lastDelivery?:string};
 export function MailSettings({onClose}: {onClose:()=>void}) {
   const [state,setState] = useState<MailState>();
@@ -11,7 +11,15 @@ export function MailSettings({onClose}: {onClose:()=>void}) {
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
   const [recipient,setRecipient] = useState('');
-  async function load() {setState(await accountRequest<MailState>('mail-read'));}
+  const [enabled,setEnabled] = useState(false);
+  const [auth,setAuth] = useState(true);
+  const [mode,setMode] = useState('tls');
+  async function load() {
+    const saved = await accountRequest<MailState>('mail-read');
+    setState(saved);
+    const values = saved.settings ?? defaults;
+    setEnabled(values.enabled); setAuth(values.auth); setMode(values.encryption);
+  }
   useEffect(()=>{void load().catch(error=>setError(errorMessage(error))).finally(()=>setBusy(false));},[]);
   async function run(action:string,values:Record<string,unknown>,message:string) {
     if (busy) return;
@@ -28,10 +36,10 @@ export function MailSettings({onClose}: {onClose:()=>void}) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const settings = {enabled:data.has('enabled'),host:String(data.get('host')).trim().toLowerCase(),port:Number(data.get('port')),
-      encryption:data.get('encryption'),auth:data.has('auth'),username:String(data.get('username')).trim(),
+      encryption:data.get('encryption'),auth:data.has('auth'),allowPlainAuth:data.has('allowPlainAuth'),username:String(data.get('username') ?? '').trim(),
       sender:String(data.get('sender')).trim(),senderName:String(data.get('senderName')).trim()};
     const password = form.elements.namedItem('smtpPassword') as HTMLInputElement;
-    const smtpPassword = password.value;
+    const smtpPassword = auth && enabled ? password.value : '';
     password.value = '';
     await run('mail-save',{settings,smtpPassword},'تنظیمات ذخیره شد.');
   }
@@ -42,15 +50,19 @@ export function MailSettings({onClose}: {onClose:()=>void}) {
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
     {state&&<>
-      <form className="account-form account-form-grid" onSubmit={save}>
-        <label><span><input type="checkbox" name="enabled" defaultChecked={settings.enabled}/> فعال‌سازی SMTP</span></label>
-        <label><span><input type="checkbox" name="auth" defaultChecked={settings.auth}/> احراز هویت SMTP</span></label>
+      <p>{!state.settings?'SMTP پیکربندی نشده است.':settings.enabled?'SMTP فعال است.':'SMTP غیرفعال است.'}</p>
+      <form noValidate={!enabled} className="account-form account-form-grid" onSubmit={save}>
+        <label><span><input type="checkbox" name="enabled" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> فعال‌سازی SMTP</span></label>
+        <label><span><input type="checkbox" name="auth" checked={auth} onChange={e=>setAuth(e.target.checked)}/> احراز هویت SMTP</span></label>
         <label>سرور<input name="host" dir="ltr" defaultValue={settings.host} required/></label>
         <label>پورت<input name="port" type="number" defaultValue={settings.port} min={1} max={65535} required/></label>
-        <label>رمزنگاری<select name="encryption" defaultValue={settings.encryption}><option value="tls">SSL/TLS</option>
+        <label>رمزنگاری<select name="encryption" value={mode} onChange={e=>setMode(e.target.value)}><option value="tls">SSL/TLS (پیشنهادی)</option>
           <option value="starttls">STARTTLS</option><option value="none">بدون رمزنگاری</option></select></label>
-        <label>نام کاربری SMTP<input name="username" dir="ltr" defaultValue={settings.username}/></label>
-        <label>رمز SMTP<input name="smtpPassword" dir="ltr" type="password" autoComplete="new-password"
+        {mode==='none'&&<p role="alert">محتوای ایمیل و اطلاعات ورود ممکن است بدون رمزنگاری منتقل شوند.</p>}
+        {mode==='none'&&auth&&<label><span><input type="checkbox" name="allowPlainAuth" required={enabled}
+          defaultChecked={settings.allowPlainAuth}/> ارسال اطلاعات ورود بدون رمزنگاری را می‌پذیرم.</span></label>}
+        <label>نام کاربری SMTP<input name="username" disabled={!auth} required={enabled&&auth} dir="ltr" defaultValue={settings.username}/></label>
+        <label>رمز SMTP<input name="smtpPassword" disabled={!auth} dir="ltr" type="password" autoComplete="new-password"
           placeholder={state.passwordConfigured?'••••••••':''}/></label>
         <label>ایمیل فرستنده<input name="sender" dir="ltr" type="email" defaultValue={settings.sender} required/></label>
         <label>نام نمایشی فرستنده<input name="senderName" maxLength={100} defaultValue={settings.senderName}/></label>

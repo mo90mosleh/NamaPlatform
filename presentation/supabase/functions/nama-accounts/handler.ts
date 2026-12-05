@@ -88,7 +88,8 @@ async function handle(action: string, body: Record<string,unknown>, token: strin
   const identifier = normalizeIdentifier(body.identifier);
   if (action === 'recover') {
     const mail = await mailSettings();
-    if (!mail?.settings.enabled || mail.settings.encryption === 'none') throw new RequestError(503,unavailable);
+    if (!mail?.settings.enabled || (mail.settings.auth && !mail.password_ciphertext)) throw new RequestError(503,unavailable);
+    try { validateMail(mail.settings); } catch { throw new RequestError(503,unavailable); }
     if (!await limited('recovery:global',100) || !await limited('recovery:account:'+identifier,4)) return {message:neutralRecovery};
     EdgeRuntime.waitUntil(deliverRecovery(identifier, mail));
     return {message:neutralRecovery};
@@ -138,9 +139,10 @@ async function handle(action: string, body: Record<string,unknown>, token: strin
     if (action === 'mail-save') {
       const input = (body.settings ?? {}) as MailSettings;
       const {enabled,host,port,encryption,auth,username,sender,senderName} = input;
-      const settings = {enabled,host,port,encryption,auth,username,sender,senderName};
-      if (!enabled && Object.keys(input).length === 1 && existing) {
-        result(await service.from('nama_demo_mail_settings').update({settings:{...existing.settings,enabled:false}}).eq('id',1));
+      const settings = {enabled,host,port,encryption,auth,username,sender,senderName,
+        allowPlainAuth:auth && encryption === 'none' && input.allowPlainAuth === true};
+      if (enabled === false) {
+        if (existing) result(await service.from('nama_demo_mail_settings').update({settings:{...existing.settings,enabled:false}}).eq('id',1));
         return {};
       }
       try { validateMail(settings); } catch { throw bad('تنظیمات SMTP یا مقصد مجاز سرور معتبر نیست.'); }

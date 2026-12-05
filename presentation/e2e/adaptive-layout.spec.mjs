@@ -598,6 +598,13 @@ test('SMTP password stays masked and test delivery reflects the backend result',
   const password = dialog.locator('[name=smtpPassword]');
   await expect(password).toHaveValue('');
   await expect(password).toHaveAttribute('placeholder','••••••••');
+  await dialog.locator('[name=encryption]').selectOption('none');
+  await expect(dialog.getByRole('alert')).toContainText('بدون رمزنگاری');
+  await expect(dialog.locator('[name=allowPlainAuth]')).not.toBeChecked();
+  await dialog.locator('[name=auth]').uncheck();
+  await expect(password).toBeDisabled();
+  await expect(dialog.locator('[name=username]')).toBeDisabled();
+  await dialog.locator('[name=encryption]').selectOption('starttls');
   await dialog.getByLabel('گیرندهٔ آزمایشی').fill('failed@example.org');
   await dialog.getByRole('button',{name:'ارسال ایمیل آزمایشی'}).click();
   await expect(dialog.getByRole('alert')).toHaveText('تحویل SMTP انجام نشد.');

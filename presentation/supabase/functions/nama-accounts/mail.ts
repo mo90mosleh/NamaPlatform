@@ -4,24 +4,34 @@ import {validEmail} from './policy.ts';
 
 export type MailSettings = {
   enabled: boolean; host: string; port: number; encryption: 'starttls'|'tls'|'none';
-  auth: boolean; username: string; sender: string; senderName: string;
+  allowPlainAuth?: boolean; auth: boolean; username: string; sender: string; senderName: string;
 };
 
 function ipFor(settings: MailSettings) {
   const endpoints = JSON.parse(Deno.env.get('NAMA_SMTP_ENDPOINTS') ?? '{}') as Record<string, string>;
   const key = settings.host + ':' + settings.port;
   const ip = Object.hasOwn(endpoints, key) ? endpoints[key] : '';
-  if (!ipaddr.isValid(ip) || ipaddr.process(ip).range() !== 'unicast') throw new Error('SMTP_ENDPOINT');
+  if (!ipaddr.isValid(ip)) throw new Error('SMTP_ENDPOINT');
+  const range = ipaddr.process(ip).range();
+  const internal = Deno.env.get('NAMA_SMTP_DEPLOYMENT') === 'on-premises' &&
+    (range === 'private' || range === 'uniqueLocal');
+  if (range !== 'unicast' && !internal) throw new Error('SMTP_ENDPOINT');
   return ip;
 }
 
 export function validateMail(settings: MailSettings) {
+  const plainAuth = settings.auth && settings.encryption === 'none';
+  if (plainAuth && (settings.allowPlainAuth !== true || Deno.env.get('NAMA_SMTP_ALLOW_PLAIN_AUTH') !== 'true')) {
+    throw new Error('SMTP_CONFIG');
+  }
   if (typeof settings.enabled !== 'boolean' || typeof settings.auth !== 'boolean' ||
-      !/^(?:[a-z0-9-]+\.)+[a-z0-9-]+$/.test(settings.host) || settings.host.length > 253 ||
-      ![25,465,587,2525].includes(settings.port) || !['starttls','tls','none'].includes(settings.encryption) ||
+      typeof settings.host !== 'string' || settings.host.length > 253 ||
+      !(ipaddr.isValid(settings.host) || settings.host.split('.').every(label =>
+        /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) ||
+      !Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535 || !['starttls','tls','none'].includes(settings.encryption) ||
       !validEmail(settings.sender) || typeof settings.senderName !== 'string' || settings.senderName.length > 100 ||
       /[\r\n]/.test(settings.senderName) || typeof settings.username !== 'string' ||
-      settings.username.length > 254 || (settings.auth && (!settings.username || settings.encryption === 'none'))) {
+      settings.username.length > 254 || (settings.auth && !settings.username)) {
     throw new Error('SMTP_CONFIG');
   }
   ipFor(settings);
@@ -44,6 +54,7 @@ async function unseal(value: string) {
 }
 
 export async function smtp(settings: MailSettings, ciphertext: string|null, recipient?: string, recovery?: URL) {
+  if (!settings.enabled) throw new Error('SMTP_DISABLED');
   validateMail(settings);
   const transport = nodemailer.createTransport({
     host:ipFor(settings), port:settings.port, secure:settings.encryption === 'tls',

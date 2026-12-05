@@ -1,3 +1,5 @@
+import nodemailer from 'nodemailer';
+import {mock} from 'node:test';
 import assert from 'node:assert/strict';
 
 Deno.test('account endpoint denies unauthorized, inactive and externally managed account operations', async () => {
@@ -14,6 +16,13 @@ Deno.test('account endpoint denies unauthorized, inactive and externally managed
   }
   let access = {active:true,admin:false};
   let provider = 'sso';
+  let delivery: Promise<void> | undefined;
+  let accepted = false;
+  const transport = mock.method(nodemailer,'createTransport',()=>({
+    sendMail:() => ({accepted:['person@example.org'],rejected:[]}), close:()=>{},
+  }));
+  Object.defineProperty(globalThis,'EdgeRuntime',{configurable:true,value:{waitUntil:(work:Promise<void>)=>{delivery=work;}}});
+  let relayEnabled = false;
   let otpUsed = false;
   const user = () => ({id:userId,email:'person@example.org',app_metadata:{provider},identities:[],user_metadata:{}});
   globalThis.fetch = async (input,init) => {
@@ -25,7 +34,14 @@ Deno.test('account endpoint denies unauthorized, inactive and externally managed
     }
     if(endpoint.pathname==='/rest/v1/rpc/nama_demo_session_access') return Response.json(access);
     if(endpoint.pathname==='/rest/v1/rpc/nama_demo_consume_limit') return Response.json(true);
-    if(endpoint.pathname==='/rest/v1/nama_demo_mail_settings') return Response.json(null);
+    if(endpoint.pathname==='/auth/v1/admin/generate_link') return Response.json({...user(),hashed_token:userId});
+    if(endpoint.pathname==='/rest/v1/nama_demo_mail_settings' && method==='PATCH') {
+      accepted = JSON.parse(String(init?.body)).last_delivery === 'accepted';
+      return Response.json(null);
+    }
+    if(endpoint.pathname==='/rest/v1/nama_demo_mail_settings') return Response.json(relayEnabled ? {
+      settings:{enabled:true,host:'relay',port:2500,encryption:'none',auth:false,username:'',sender:'nama@example.org',senderName:'نما'}
+    } : null);
     if(endpoint.pathname==='/rest/v1/nama_demo_accounts') return Response.json({user_id:userId,
       person_id:userId,email:'person@example.org',username:'person-local',active:access.active,sso_provider:null});
     if(endpoint.pathname.startsWith('/auth/v1/admin/users/') && method==='PUT') return Response.json(user());
@@ -54,7 +70,19 @@ Deno.test('account endpoint denies unauthorized, inactive and externally managed
     access = {active:false,admin:false};
     assert.equal((await invoke('provider')).status,403);
     assert.equal((await invoke('recover',{identifier:'person-local'})).status,503);
+    access = {active:true,admin:false};
+    provider = 'email';
+    relayEnabled=true;
+    Deno.env.set('NAMA_SMTP_ENDPOINTS','{"relay:2500":"8.8.8.8"}');
+    assert.equal((await invoke('recover',{identifier:'person-local'})).status,200);
+    await delivery;
+    assert.equal(transport.mock.callCount(),1);
+    assert(accepted);
+    Deno.env.delete('NAMA_SMTP_ENDPOINTS');
+    assert.equal((await invoke('recover',{identifier:'person-local'})).status,503);
+    relayEnabled=false;
     access = {active:true,admin:true};
+    assert.equal((await invoke('mail-save',{settings:{enabled:false,host:''}})).status,200);
     provider = 'email';
     assert.equal((await invoke('reset-password', {personId:crypto.randomUUID(),...credentials})).status,403);
     // The test caller and mocked account share an ID, which protects the shared admin from this route.
@@ -64,6 +92,8 @@ Deno.test('account endpoint denies unauthorized, inactive and externally managed
     assert.equal((await invoke('finish-recovery',{recoveryToken:userId,...credentials})).status,400);
     assert(calls.includes('POST /rest/v1/rpc/nama_demo_revoke_sessions'));
   } finally {
+    transport.mock.restore();
+    Reflect.deleteProperty(globalThis,'EdgeRuntime');
     globalThis.fetch=priorFetch;
     for (const [name,value] of prior) {
       if(value===undefined)Deno.env.delete(name);
