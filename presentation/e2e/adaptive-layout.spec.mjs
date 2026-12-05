@@ -497,11 +497,6 @@ test('mobile date control stays on one row and clears only the date filter', asy
 
 async function lifecycleFixture(page, options = {}) {
   if (options.signedIn !== false) await mountDemo(page, options.admin ?? true);
-  await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route=>{
-    const response = await route.fetch();
-    const html = await response.text();
-    await route.fulfill({response,body:html.replace('"demoManagement":true','"demoManagement":true,"accountLifecycle":true')});
-  });
   const calls = [];
   const accounts = [];
   await page.route('https://fntidoyddwhwncplocno.supabase.co/rest/v1/nama_demo_accounts?*',route=>route.fulfill({json:accounts}));

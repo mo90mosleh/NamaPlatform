@@ -4,6 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium, expect} from '@playwright/test';
 
 const url = new URL(process.env.NAMA_DEMO_URL);
+const {version} = JSON.parse(await readFile('package.json', 'utf8'));
 const stylesheet = process.env.NAMA_EXPECTED_STYLESHEET;
 assert.match(stylesheet, /^assets\/main-[\w-]+\.css$/);
 
@@ -36,6 +37,8 @@ try {
     deepLink.hash = '/organization/chart';
     const response = await page.goto(deepLink.href);
     assert(response?.ok(), 'Live chart deep link failed to load.');
+    assert.equal(await page.evaluate(()=>window.__PORTAL_CONFIG__.accountLifecycle), true);
+    await expect(page.locator('.demo-login-page .nama-version')).toHaveText('v'+version);
     await expect(page.locator('.demo-login-page .dashboard-tour')).toBeVisible();
     await expect(page.getByRole('button', {name:'ورود', exact:true})).toBeVisible();
     await page.getByRole('button', {name:'فراموشی رمز عبور', exact:true}).click();

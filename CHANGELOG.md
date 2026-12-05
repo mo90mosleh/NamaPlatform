@@ -1,10 +1,9 @@
-## v1.0.1 — NamaPlatform account lifecycle candidate
+## v1.0.1 — Local account lifecycle (2026-12-05)
 
-- Prepare person-linked user accounts, administrator and personal password dialogs, and SMTP-based recovery.
-- Add a Supabase Edge Function and session-aware database policies for management and authentication.
-- Display the centralized application version on login and in the desktop sidebar.
-- Keep SMTP and email recovery off until a compatible relay is configured. Password changes and administrator resets use Supabase Auth independently.
-- Preserve the existing `v1.0.0` tag. The v1.0.1 tag and Pages rollout are pending hosted authentication and migration validation.
+- Enable person-linked accounts, explicit activation, password changes and administrator resets in the Pages demo.
+- Scope personal snapshot responses to server-authorized positions and invalidate revoked sessions and refresh tokens.
+- Hosted validation passed for shared Admin and Viewer login and the local account lifecycle. Native Auth requires the current password for password updates.
+- The demo uses migration `20261205180827` and `nama-accounts` version 2. SMTP remains disabled. Actual SMTP delivery, native recovery delivery and external AD/SSO integration remain unverified.
 
 ## 2026-12-01 — Demo feedback fixes
 

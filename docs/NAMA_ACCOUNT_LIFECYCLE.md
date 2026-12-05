@@ -1,6 +1,8 @@
-# NamaPlatform account lifecycle release candidate
+# NamaPlatform v1.0.1 local account lifecycle
 
-The Pages frontend still uses Supabase Auth. The account lifecycle API is a Supabase Edge Function in `presentation/supabase/functions/nama-accounts`. The current Pages configuration leaves `accountLifecycle` disabled. Enable it only once the NamaPlatform demo database migration, Edge Function, session checks and mail delivery have been validated together. The release target is `v1.0.1`. The existing `v1.0.0` tag points to `3f5cc564` and is immutable.
+The Pages demo enables `accountLifecycle` and uses Supabase Auth with `nama-accounts` version 2. Hosted tests passed for shared Admin and Viewer sign-in, person-linked account creation, activation and deactivation, position authorization, password changes and administrator resets, session revocation and refresh-token invalidation. The native Auth setting “Require current password when updating” is enabled. Native password updates without it returned HTTP 400 (`current_password_required`). The disposable identity was removed after testing.
+
+SMTP remains disabled. Actual SMTP delivery, native recovery delivery and external AD/SSO integration are outside the verified scope of this release.
 
 ## Accounts and access
 
@@ -28,11 +30,11 @@ Use an SMTP port the hosted Edge runtime supports, preferably 465 with TLS or 25
 
 The application sends a Persian RTL email using a single-use Supabase recovery token. Requests are rate-limited and return a neutral Persian response regardless of account eligibility or relay outcome. The response describes handling of the request without claiming delivery. Disabled SMTP returns an explicit unavailable message. The fragment holding the recovery token is removed from the URL after the form opens. Recovery requires an enabled relay permitted by deployment policy, a local active account and a registered email. Configure the Auth OTP expiry for the demo and validate expiry and reuse with a disposable user.
 
-Before enabling the feature, review the demo project's native Auth recovery settings and test direct API behavior for external, inactive and revoked sessions. If native endpoints permit password changes or recovery outside these controls, keep the rollout disabled until the project has an effective restriction. Keep SMTP disabled for the release when relay credentials are unavailable. Administrator password resets and self-service changes are independent of SMTP. Before enabling email recovery, test mail through an approved relay in the actual Edge runtime. Real delivery remains unverified.
+Keep SMTP disabled until an approved relay has accepted a test message in the hosted Edge runtime. Administrator resets and self-service password changes operate independently of SMTP. Before enabling external identities, validate their native Auth and recovery restrictions separately.
 
 ## Migration and rollback
 
-The connected hosted preflight recorded `20261205180827` (`nama_account_lifecycle`) in the ledger of NamaPlatform project `fntidoyddwhwncplocno`. The repository filename now matches that version. It contains the same SQL previously named `20261202130000_nama_account_lifecycle.sql` at commit `bc1d1a51786db49a657e71e36a53763db3654f73`. The hosted project already has this migration and version 2 of `nama-accounts`. Skip both deployment steps there. Keep legacy account administration closed until the hosted Auth and Edge session tests pass and the new Pages interface is active. SMTP is disabled.
+The connected hosted preflight recorded `20261205180827` (`nama_account_lifecycle`) in the ledger of NamaPlatform project `fntidoyddwhwncplocno`. The repository filename now matches that version. It contains the same SQL previously named `20261202130000_nama_account_lifecycle.sql` at commit `bc1d1a51786db49a657e71e36a53763db3654f73`. The hosted project already has this migration and version 2 of `nama-accounts`. Skip both deployment steps there. Use the lifecycle interface for account administration. The migration revoked legacy direct account writes. SMTP is disabled.
 
 1. Confirm the project reference belongs to NamaPlatform. Record the deployed Pages commit and create a database backup using Supabase's supported backup procedure. Verify restore access. The local Git rollback point is `rollback/nama-before-account-lifecycle` at `e71746d`.
 2. Run `20261205180827_nama_account_lifecycle.sql` on a disposable project first. Verify existing shared and personal accounts retain access and inspect historical person links before validating the foreign key. Check direct API access after revocation, provider restrictions and all credential operations with disposable accounts.
