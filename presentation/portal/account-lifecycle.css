@@ -6,7 +6,17 @@
 .account-form input:not([type=checkbox]), .account-form select { inline-size:100%; min-inline-size:0; }
 .account-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .account-form-grid > .form-actions { grid-column:1/-1; }
-.account-person { display:flex; align-items:center; gap:7px; }
+.account-list-table tbody :is(th,td) { padding-block:6px; }
+.account-list-table .form-actions button { white-space:nowrap; }
+.account-person { --avatar-size:56px; display:flex; align-items:center; gap:8px; }
+.account-person > .person-avatar {
+  width:var(--avatar-size); height:var(--avatar-size); flex-shrink:0;
+  border-radius:9999px; overflow:hidden;
+}
+.account-person > .person-avatar img { width:100%; height:100%; object-fit:cover; display:block; }
+.account-person-name { min-width:0; max-width:20ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:1024px) { .account-person { --avatar-size:48px; } }
+@media (max-width:760px) { .account-person { --avatar-size:40px; } }
 .account-tools { display:flex; margin-block-end:8px; }
 .nama-version { display:block; font-size:11px; color:var(--text-secondary,#536272); }
 .side .nama-version { margin-block-start:auto; text-align:center; }

@@ -65,14 +65,14 @@ export function LifecycleAccounts({data}: {data:Data}) {
     <div className="layout-toolbar account-tools"><Link to="/admin/access" className="secondary">دسترسی سمت‌ها</Link></div>
     {error&&!dialog&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
-    <div className="panel layout-table layout-scroll" tabIndex={0}><table>
+    <div className="panel layout-table layout-scroll account-list-table" tabIndex={0}><table>
       <thead><tr><th>شخص</th><th>سمت‌ها</th><th>حساب</th><th>وضعیت</th><th>عملیات</th></tr></thead>
       <tbody>{data.persons.map(person=>{
         const linked = byPerson.get(person.id);
         const roles = data.assignments.filter(row=>row.person_id===person.id)
           .flatMap(row=>data.positions.filter(position=>position.id===row.position_id).map(position=>position.title));
         return <tr key={person.id}>
-          <th scope="row"><span className="account-person"><Avatar person={person}/>{person.display_name}</span></th>
+          <th scope="row"><span className="account-person"><Avatar person={person}/><span className="account-person-name" title={person.display_name}>{person.display_name}</span></span></th>
           <td>{roles.join('، ')||'—'}</td>
           <td>{linked?<><bdi>{linked.username||linked.email}</bdi><small>{linked.sso_provider?'سازمانی':'محلی'}</small></>:'—'}</td>
           <td>{linked?(linked.active?'فعال':'غیرفعال'):'بدون حساب'}</td>

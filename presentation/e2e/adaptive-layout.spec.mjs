@@ -530,6 +530,41 @@ async function lifecycleFixture(page, options = {}) {
 
 const disposablePassword = () => 'N'+crypto.randomUUID()+'7';
 
+test('users list keeps photos and initials compact beside long RTL names', async ({page})=>{
+  await mountDemo(page);
+  await page.addInitScript(()=>{
+    const name = 'محمدرضا حسینی نیا '.repeat(5);
+    const photo = document.createElement('canvas');
+    photo.width = 800;
+    photo.height = 400;
+    localStorage.setItem('nama-demo-edits-v1', JSON.stringify({persons:[
+      {id:'photo',display_name:name,avatar_data_url:photo.toDataURL()},
+      {id:'initials',display_name:'مریم کریمی'},
+    ]}));
+  });
+  await page.goto('/#/admin/users');
+  const cells = page.locator('.account-person');
+  await expect(cells).toHaveCount(2);
+  await expect(cells.first().locator('img')).toHaveCSS('object-fit','cover');
+  await expect(cells.last().locator('.person-avatar')).toContainText('م‌ک');
+  for (const [width,size] of [[1368,56],[820,48],[390,40]]) {
+    await page.setViewportSize({width,height:800});
+    for (const cell of await cells.all()) {
+      const avatar = cell.locator('.person-avatar');
+      await expect(avatar).toHaveCSS('width',size+'px');
+      await expect(avatar).toHaveCSS('height',size+'px');
+      const bounds = await avatar.boundingBox();
+      const name = await cell.locator('.account-person-name').boundingBox();
+      expect(name.x+name.width).toBeLessThanOrEqual(bounds.x);
+      expect(Math.abs(name.y+name.height/2-bounds.y-size/2)).toBeLessThan(1);
+    }
+    const heights = await page.locator('tbody tr:has(.account-person)').evaluateAll(rows=>rows.map(r=>r.clientHeight));
+    expect(heights[0]).toBe(heights[1]);
+    expect(heights[0]).toBeLessThanOrEqual(size+32);
+    await expectNoHorizontalOverflow(page);
+  }
+});
+
 test('account creation links person identity and requires explicit activation', async ({page})=>{
   const calls = await lifecycleFixture(page);
   await page.setViewportSize({width:390,height:844});
