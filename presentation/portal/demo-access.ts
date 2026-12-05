@@ -15,7 +15,13 @@ export const mayViewReports = (data: Data) => !window.__PORTAL_CONFIG__.demoMana
   data.user.role === 'ADMIN' || data.user.email === VIEWER_EMAIL || Boolean(data.access?.view_reports);
 
 export async function loadDemoAccess(data: Data, source: Data): Promise<Data> {
+  // Personal snapshots from the lifecycle migration already contain only permitted rows.
+  // Build presentation samples from that response, including when a chart link is missing.
+  const canonical = () => ({...withDemoSamples(source), organization:data.organization, persons:data.persons,
+    governance:{...sampleGovernance(source), ...source.governance}, user:data.user});
+  if (source.access) return canonical();
   if (data.user.role === 'ADMIN' || !data.user.personId) return data;
+  // Compatibility with a demo database still running the older snapshot RPC.
   const [positions, grants] = await Promise.all([
     demoAuth.rpc('nama_demo_my_positions'),
     demoAuth.from('nama_demo_position_access').select('*'),
@@ -29,8 +35,7 @@ export async function loadDemoAccess(data: Data, source: Data): Promise<Data> {
     view_reports: rows.some(row=>ids.has(row.position_id) && row.view_reports),
     all_current_goals: rows.some(row=>ids.has(row.position_id) && row.all_current_goals),
   };
-  const canonical = {...withDemoSamples(source), organization:data.organization, persons:data.persons, governance:sampleGovernance(source)};
-  return scopeDemoData({...canonical, user: data.user, access}, ids, access);
+  return scopeDemoData({...canonical(), access}, ids, access);
 }
 
 export function scopeDemoData(data: Data, positions: ReadonlySet<string>, access: PositionAccess): Data {

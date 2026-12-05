@@ -61,8 +61,88 @@ $$;
 -- Guard the private functions too. PostgREST is not the only SQL caller.
 alter function nama_demo_private.authenticated_snapshot() rename to snapshot_unchecked;
 create function nama_demo_private.authenticated_snapshot() returns jsonb
-language sql stable security definer set search_path = '' as $$
-  select nama_demo_private.snapshot_unchecked() where nama_demo_private.live_session()
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  snapshot jsonb;
+  assigned text[];
+  access jsonb;
+  processes text[];
+  kpis text[];
+  result jsonb;
+begin
+  if not nama_demo_private.live_session() then return null; end if;
+  snapshot := nama_demo_private.snapshot_unchecked();
+  if snapshot is null or nama_demo_private.is_admin() or nama_demo_private.is_viewer() then
+    return snapshot;
+  end if;
+
+  assigned := array(select id::text from nama_demo_private.position_ids() id);
+  select jsonb_build_object(
+    'all_processes',coalesce(bool_or(all_processes),false),
+    'all_kpis',coalesce(bool_or(all_kpis),false),
+    'view_okr',coalesce(bool_or(view_okr),false),
+    'view_reports',coalesce(bool_or(view_reports),false),
+    'all_current_goals',coalesce(bool_or(all_current_goals),false)
+  ) into access from public.nama_demo_position_access where position_id::text = any(assigned);
+
+  -- The original demo snapshot predates persisted governance. Its three seeded
+  -- RACI/DoA matrices use fixed process and position IDs (process-governance.ts).
+  -- An explicit stored matrix, even an empty one, supersedes the demo seed.
+  with seed(process_id,position_ids) as (values
+    ('b520262c-e963-56aa-97fc-74baa8c7dd6a', array['d8dd58ea-e98f-5f67-88d1-74f9b545e7bc','47533c9d-1b84-5b45-aa6e-35b308a82042','56ee4da0-a334-5242-8a6a-ed29b2b6de63','9717dc7d-f1e9-5ed1-8c25-8cefe9dd9e2a']),
+    ('a1801225-303e-5888-b971-ba2dccd556d6', array['8b67d25b-e11c-5acc-b5ed-754190a9a1a3','e314bd6f-a8cd-5f78-949d-d1bbd32e84d5','273d3012-96c2-5a34-b9e1-45d0cac26d0e','9717dc7d-f1e9-5ed1-8c25-8cefe9dd9e2a']),
+    ('cd5213a6-04a1-5e9f-be49-5ce191bb4f33', array['9422edd2-1a42-5de1-8b7b-866afcf529bb','47533c9d-1b84-5b45-aa6e-35b308a82042','273d3012-96c2-5a34-b9e1-45d0cac26d0e','9717dc7d-f1e9-5ed1-8c25-8cefe9dd9e2a'])
+  )
+  select array(select n->>'id' from jsonb_array_elements(snapshot->'nodes') n
+    left join seed on seed.process_id=n->>'id'
+    cross join lateral (select snapshot->'governance'->(n->>'id') as matrix) g
+    where n->>'kind'='PROCESS' and (
+      (access->>'all_processes')::boolean or
+      (matrix is null and seed.position_ids && assigned) or
+      exists(select from jsonb_array_elements(matrix->'raci') r where (r->'roles') ?| assigned) or
+      exists(select from jsonb_array_elements(matrix->'doa') d where d->>'position'=any(assigned))
+    )) into processes;
+  select array(select k->>'id' from jsonb_array_elements(snapshot->'kpis') k
+    where (access->>'all_kpis')::boolean or exists (
+      select from jsonb_array_elements(snapshot->'kpiOrgLinks') l
+      where l->>'kpi_id'=k->>'id' and l->>'position_id'=any(assigned)
+    )) into kpis;
+
+  -- Explicit response fields keep new collections private until scoped here.
+  select jsonb_object_agg(key,value) into result from jsonb_each(snapshot)
+    where key in ('organization','units','positions','persons','assignments');
+  with recursive nodes as (select value n,ordinality ord from jsonb_array_elements(snapshot->'nodes') with ordinality),
+  visible(id,parent) as (
+    select n->>'id',n->>'parent_id' from nodes
+    where (access->>'all_processes')::boolean or n->>'id'=any(processes)
+    union
+    select n->>'id',n->>'parent_id' from nodes join visible on n->>'id'=visible.parent
+    where n->>'kind'='GROUP'
+  )
+  select coalesce(result,'{}') || jsonb_build_object(
+    'access',access,
+    'nodes',coalesce((select jsonb_agg(n order by ord) from nodes where n->>'id' in (select id from visible)),'[]'),
+    'governance',coalesce((select jsonb_object_agg(key,value) from jsonb_each(snapshot->'governance') where key=any(processes)),'{}')
+  ) into result;
+
+  select result || jsonb_object_agg(collection,items) into result
+  from unnest(array['kpis','profiles','links','kpiOrgLinks','documents','references','relations','requirements','trainingVideos']) collection
+  cross join lateral (
+    select coalesce(jsonb_agg(item order by ord),'[]') items
+    from jsonb_array_elements(snapshot->collection) with ordinality rows(item,ord)
+    where case collection
+      when 'kpis' then item->>'id'=any(kpis)
+      when 'links' then item->>'process_id'=any(processes) and item->>'kpi_id'=any(kpis)
+      when 'kpiOrgLinks' then item->>'kpi_id'=any(kpis)
+      when 'requirements' then item->>'kpi_id'=any(kpis)
+      when 'relations' then item->>'source_process_id'=any(processes) and item->>'target_process_id'=any(processes)
+      when 'documents' then item->>'process_id' is null or item->>'process_id'=any(processes)
+      else item->>'process_id'=any(processes)
+    end
+  ) filtered;
+  -- Full OKRs and My Goals have separate authorized entry points.
+  return result;
+end
 $$;
 alter function nama_demo_private.my_goals() rename to goals_unchecked;
 create function nama_demo_private.my_goals() returns jsonb

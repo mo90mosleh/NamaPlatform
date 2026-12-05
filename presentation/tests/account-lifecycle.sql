@@ -53,6 +53,60 @@ end
 $$;
 reset role;
 update public.nama_demo_accounts set active=true where username='person-one';
+-- Exercise the raw RPC under the client role using two authoritative assignments.
+insert into public.positions values
+ ('30000000-0000-0000-0000-000000000001','First','a24f27f5-7f5d-54b6-9e44-f57f6d6634c9'),
+ ('30000000-0000-0000-0000-000000000002','Second',null);
+insert into public.assignments select '20000000-0000-0000-0000-000000000001',id from public.positions;
+update public.nama_demo_snapshot set data=data || '{
+ "persons":[{"display_name":"Employee","avatar_data_url":"portrait"}],
+ "nodes":[{"id":"g","kind":"GROUP"},{"id":"p","parent_id":"g","kind":"PROCESS"},{"id":"q","kind":"PROCESS"},{"id":"hidden","kind":"PROCESS"}],
+ "governance":{"p":{"raci":[{"roles":{"30000000-0000-0000-0000-000000000001":"C"}}]},"q":{"doa":[{"position":"30000000-0000-0000-0000-000000000002"}]},"hidden":{}},
+ "kpis":[{"id":"k"},{"id":"hidden"}],"kpiOrgLinks":[{"kpi_id":"k","position_id":"30000000-0000-0000-0000-000000000002"},{"kpi_id":"hidden","position_id":"outside"}],
+ "profiles":[{"process_id":"p"},{"process_id":"hidden"}],"references":[{"process_id":"hidden"}],
+ "documents":[{"title":"global"},{"process_id":"hidden"}],"requirements":[{"kpi_id":"hidden"}],
+ "links":[{"process_id":"p","kpi_id":"hidden"},{"process_id":"hidden","kpi_id":"k"}],
+ "trainingVideos":[{"process_id":"hidden"}],"relations":[{"source_process_id":"p","target_process_id":"hidden"}],
+ "okr":{"private":"hidden"},"myGoals":{"private":"hidden"},"unknown":"hidden"
+}'::jsonb;
+set local role authenticated;
+do $$
+declare raw jsonb := public.nama_demo_authenticated_snapshot();
+begin
+ if raw is null or raw::text like '%hidden%' or jsonb_array_length(raw->'nodes')<>3
+    or raw->'kpis'<>'[{"id":"k"}]' or raw->'profiles'<>'[{"process_id":"p"}]'
+    or raw->'documents'<>'[{"title":"global"}]' or raw#>>'{persons,0,avatar_data_url}'<>'portrait'
+    or jsonb_array_length(public.nama_demo_my_goals()->'objectives')<>1
+    or exists(select from public.nama_demo_okr) then raise exception 'personal RPC scope mismatch'; end if;
+ if has_function_privilege(current_user,'nama_demo_private.snapshot_unchecked()','execute')
+    or has_table_privilege(current_user,'public.nama_demo_snapshot','select') then
+    raise exception 'raw snapshot path is exposed'; end if;
+end $$;
+reset role;
+delete from public.assignments;
+set local role authenticated;
+do $$
+declare raw jsonb := public.nama_demo_authenticated_snapshot();
+begin
+ if raw->'nodes' is distinct from '[]'::jsonb or raw->'kpis' is distinct from '[]'::jsonb
+    or raw#>>'{persons,0,display_name}' is distinct from 'Employee'
+    or raw#>'{access,view_reports}' is distinct from 'false'::jsonb then
+    raise exception 'unassigned account scope incorrect'; end if;
+end $$;
+reset role;
+insert into public.assignments select '20000000-0000-0000-0000-000000000001',id from public.positions;
+insert into public.nama_demo_position_access(position_id,all_processes,view_reports)
+ values ('30000000-0000-0000-0000-000000000001',true,true);
+insert into public.nama_demo_position_access(position_id,all_kpis,view_okr,all_current_goals)
+ values ('30000000-0000-0000-0000-000000000002',true,true,true);
+set local role authenticated;
+do $$
+declare raw jsonb := public.nama_demo_authenticated_snapshot();
+begin
+ if jsonb_array_length(raw->'nodes')<>4 or jsonb_array_length(raw->'kpis')<>2
+    or raw#>'{access,view_reports}'<>'true' or not exists(select from public.nama_demo_okr)
+    or public.nama_demo_my_goals()->'wholeOrg'<>'true' then raise exception 'multi-position grants lost'; end if;
+end $$;
 set local role authenticated;
 do $$
 begin
@@ -63,11 +117,11 @@ end
 $$;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000003","session_id":"10000000-0000-0000-0000-000000000003"}';
 do $$begin
-  if public.nama_demo_authenticated_snapshot() is null then raise exception 'existing shared viewer blocked'; end if;
+  if public.nama_demo_authenticated_snapshot()->>'unknown' is distinct from 'hidden' then raise exception 'existing shared viewer blocked'; end if;
 end$$;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","session_id":"10000000-0000-0000-0000-000000000001"}';
 do $$begin
-  if not (public.nama_demo_session_access()->>'admin')::boolean then raise exception 'existing shared admin blocked'; end if;
+  if public.nama_demo_authenticated_snapshot()->>'unknown' is distinct from 'hidden' or not (public.nama_demo_session_access()->>'admin')::boolean then raise exception 'existing shared admin blocked'; end if;
 end$$;
 reset role;
 set local role service_role;
