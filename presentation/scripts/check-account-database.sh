@@ -10,6 +10,6 @@ cat tests/account-lifecycle-bootstrap.sql \
   supabase/migrations/20261130202500_nama_demo_position_access.sql \
   supabase/migrations/20261130202600_nama_demo_my_goals.sql \
   supabase/migrations/20261130203000_nama_demo_login_gate.sql \
-  supabase/migrations/20261202130000_nama_account_lifecycle.sql \
+  supabase/migrations/20261205180827_nama_account_lifecycle.sql \
   tests/account-lifecycle.sql |
   docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres -d "$database"

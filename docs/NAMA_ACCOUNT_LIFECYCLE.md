@@ -32,8 +32,10 @@ Before enabling the feature, review the demo project's native Auth recovery sett
 
 ## Migration and rollback
 
+The connected hosted preflight recorded `20261205180827` (`nama_account_lifecycle`) in the ledger of NamaPlatform project `fntidoyddwhwncplocno`. The repository filename now matches that version. It contains the same SQL previously named `20261202130000_nama_account_lifecycle.sql` at commit `bc1d1a51786db49a657e71e36a53763db3654f73`. The hosted project already has this migration and version 2 of `nama-accounts`. Skip both deployment steps there. Keep legacy account administration closed until the hosted Auth and Edge session tests pass and the new Pages interface is active. SMTP is disabled.
+
 1. Confirm the project reference belongs to NamaPlatform. Record the deployed Pages commit and create a database backup using Supabase's supported backup procedure. Verify restore access. The local Git rollback point is `rollback/nama-before-account-lifecycle` at `e71746d`.
-2. Run `20261202130000_nama_account_lifecycle.sql` on a disposable project first. Verify existing shared and personal accounts retain access and inspect historical person links before validating the foreign key. Check direct API access after revocation, provider restrictions and all credential operations with disposable accounts.
+2. Run `20261205180827_nama_account_lifecycle.sql` on a disposable project first. Verify existing shared and personal accounts retain access and inspect historical person links before validating the foreign key. Check direct API access after revocation, provider restrictions and all credential operations with disposable accounts.
 3. Deploy the Edge Function to the demo project with the versioned config. Verify the service credential grants and hosted authentication flows, then enable `accountLifecycle` in the Pages config and deploy through GitHub Actions. Keep existing account passwords during validation.
 4. If rollback is needed, turn off the lifecycle flag and restore the earlier Pages artifact. To restore legacy account writes, restore the previous SQL grants and policies using the pre-migration backup as the source of truth. Keep new accounts, person links and mail settings in a protected backup. Do not overwrite credentials and sessions changed after the backup with an unreviewed full restore.
 
