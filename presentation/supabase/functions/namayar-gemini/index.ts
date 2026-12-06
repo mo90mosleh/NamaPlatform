@@ -11,6 +11,10 @@ const instructions = `شما نمایار، دستیار فارسی پلتفرم
 ${productReference}`;
 
 const linkLabels: Record<string, string> = {
+  '/admin/users': 'مدیریت کاربران',
+  '/admin/access': 'دسترسی سمت‌ها',
+  '/namasaz': 'نماساز',
+  '/kpis?tab=profiles': 'شناسنامه شاخص‌ها',
   '/dashboard': 'داشبورد نما',
   '/organization/chart': 'چارت سازمانی',
   '/architecture': 'معماری فرآیندها',

@@ -1,11 +1,11 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {accountRequest} from './account-lifecycle';
 import {errorMessage} from './ui';
-import {Modal} from './Modal';
+
 
 const defaults = {enabled:false,host:'',port:465,encryption:'tls',auth:true,allowPlainAuth:false,username:'',sender:'',senderName:'نما'};
 type MailState = {settings?:typeof defaults;passwordConfigured:boolean;lastDelivery?:string};
-export function MailSettings({onClose}: {onClose:()=>void}) {
+export function MailSettings() {
   const [state,setState] = useState<MailState>();
   const [busy,setBusy] = useState(true);
   const [notice,setNotice] = useState('');
@@ -44,8 +44,7 @@ export function MailSettings({onClose}: {onClose:()=>void}) {
     await run('mail-save',{settings,smtpPassword},'تنظیمات ذخیره شد.');
   }
   const settings = state?.settings ?? defaults;
-  return <Modal label="تنظیمات ایمیل و SMTP" className="panel account-dialog account-dialog-wide"
-    onClose={()=>{if(!busy)onClose();}}>
+  return <section className="panel settings-panel smtp-panel layout-scroll" aria-label="تنظیمات ایمیل و SMTP">
     <h2>تنظیمات ایمیل و SMTP</h2>
     {error&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
@@ -76,6 +75,5 @@ export function MailSettings({onClose}: {onClose:()=>void}) {
       </form>
       {state.lastDelivery&&<p>آخرین درخواست بازیابی: {state.lastDelivery==='accepted'?'پذیرفته‌شده':'تحویل به سرور ایمیل انجام نشد'}</p>}
     </>}
-    <button className="secondary" disabled={busy} onClick={onClose}>بستن</button>
-  </Modal>;
+  </section>;
 }

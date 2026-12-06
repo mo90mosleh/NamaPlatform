@@ -7,11 +7,20 @@ export function chartNodeSize(item:ChartItem,admin:boolean) {
  if(item.departmentPositions) return {width:308,height:222};
  return {width:212,height:(admin?124:104)+(item.kind==='position'||item.people?.length?24:0)};
 }
+// The outer React Flow node includes the largest portrait rendered at any zoom.
+export function chartInsets(item:ChartItem) {
+ const portraits=item.people?.length??0;
+ return {top:portraits ? (portraits===1&&item.kind==='position'?38:26)+4 : 4,
+   side:portraits>1?12:4,bottom:6};
+}
 export function layoutChart(items:ChartItem[],admin=false,direction:ChartDirection='horizontal'){
  const departments=items.some(item=>item.departmentPositions);
  const graph=new dagre.graphlib.Graph().setGraph({rankdir:direction==='vertical'?'TB':'RL',nodesep:departments?18:10,ranksep:departments?52:42,marginx:0,marginy:0}).setDefaultEdgeLabel(()=>({}));
  const ids=new Set(items.map(n=>n.id));
- for(const n of items)graph.setNode(n.id,chartNodeSize(n,admin));
+ for(const n of items){
+   const card=chartNodeSize(n,admin), inset=chartInsets(n);
+   graph.setNode(n.id,{width:card.width+2*inset.side,height:card.height+inset.top+inset.bottom});
+ }
  for(const n of items)if(n.parentId&&ids.has(n.parentId))graph.setEdge(n.parentId,n.id);
  dagre.layout(graph);
  return items.map(n=>{const {x,y,width,height}=graph.node(n.id);return{...n,x:x-width/2,y:y-height/2,width,height};});

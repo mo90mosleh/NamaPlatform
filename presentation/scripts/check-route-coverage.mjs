@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import ts from 'typescript';
 
 const routes = new Set(['/dashboard']);
@@ -58,3 +58,27 @@ const missing = [
 ];
 assert.deepEqual(missing, [], 'Add a responsive route Playwright case for each uncovered path.');
 console.log(`Responsive cases cover ${routes.size} exact routes and ${prefixes.size} route families.`);
+
+const tourMissing=JSON.parse(execFileSync(process.execPath,['--import','tsx','--input-type=module','-e',
+  "import {hasTour} from './portal/tour-steps.ts';console.log(JSON.stringify(JSON.parse(process.argv[1]).filter(p=>!hasTour(p))))",
+  JSON.stringify([...routes,...Array.from(prefixes,p=>p+'example')])],{encoding:'utf8'}));
+assert.deepEqual(tourMissing,[], 'Register a tour for every route.');
+
+// Compare registry selectors to production component sources, including composed classes.
+const selectors = JSON.parse(execFileSync(process.execPath,['--import','tsx','--input-type=module','-e',
+  "import {tourSteps} from './portal/tour-steps.ts';console.log(JSON.stringify([...new Set(JSON.parse(process.argv[1]).flatMap(path=>tourSteps(path,true).map(step=>step.selector)))]))",
+  JSON.stringify([...routes,...Array.from(prefixes,p=>p+'example')])],{encoding:'utf8'}));
+const components = readdirSync('portal',{recursive:true})
+  .filter(name=>name.endsWith('.tsx')).map(name=>readFileSync('portal/'+name,'utf8')).join('\n');
+for(const selector of selectors){
+  for(const [,name] of selector.matchAll(/\[data-tour="([^"]+)"\]/g)){
+    assert(components.includes('tour="'+name+'"'),'Missing tour identifier '+selector);
+  }
+  for(const [,name] of selector.matchAll(/\.([\w-]+)/g)){
+    assert(components.includes(name)||(name==='okr-workspace-monitor'&&components.includes("'okr-workspace layout-page okr-workspace-'+tab")),
+      'Missing tour target class '+selector);
+  }
+  for(const [,name] of selector.matchAll(/\[data-section="([^"]+)"\]/g)){
+    assert(components.includes("section('"+name+"'"),'Missing process detail tour section '+selector);
+  }
+}

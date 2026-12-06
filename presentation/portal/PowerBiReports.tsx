@@ -1,7 +1,7 @@
 import {createPortal} from 'react-dom';
 import {EditAction} from './EditAction';
 import {guideVideo,VideoPlayer} from './VideoPlayer';
-import {Trash2, Video} from 'lucide-react';
+import {Plus, Trash2, Video} from 'lucide-react';
 import {useState, type FormEvent} from 'react';
 import {Modal} from './Modal';
 
@@ -69,7 +69,7 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
   }
 
   return <>
-    {canManage && controls && createPortal(<EditAction label="افزودن داشبورد" expanded={adding}
+    {canManage && controls && createPortal(<EditAction icon={Plus} label="افزودن داشبورد" expanded={adding}
       onClick={()=>{setAdding(!adding);setError('');}}/>, controls)}
     {adding && canManage && <form className="panel kpi-form" onSubmit={submit}>
       <label>نام داشبورد<input name="name" required maxLength={120}/></label>

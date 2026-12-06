@@ -1,3 +1,4 @@
+import {KeyRound} from 'lucide-react';
 import {Eye, EyeOff} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import {config} from './api';
@@ -72,6 +73,6 @@ export function AccountPasswordAction() {
     void accountRequest<{local:boolean}>('provider').then(result=>{if(active)setLocal(result.local);}).catch(()=>{});
     return ()=>{active=false;};
   },[]);
-  return local?<><button type="button" className="text-button" onClick={()=>setOpen(true)}>تغییر رمز عبور</button>
+  return local?<><button type="button" className="text-button" onClick={()=>setOpen(true)}><KeyRound size={17}/>تغییر رمز عبور</button>
     {open&&<PasswordDialog onClose={()=>setOpen(false)}/>}</>:null;
 }

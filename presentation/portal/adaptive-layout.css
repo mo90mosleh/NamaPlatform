@@ -136,7 +136,7 @@
 }
 
 /* Shared admin action in the inline-end slot of RTL toolbars. */
-.section-edit-action.secondary {
+.section-edit-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -145,9 +145,7 @@
   min-block-size: 40px;
   margin-inline-start: auto;
   padding-inline: 12px;
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--action, var(--brand));
+
   font-size: 12px;
   font-weight: 700;
 }
@@ -179,7 +177,7 @@
 .organization-settings-save { grid-column: 1 / -1; display: grid; justify-items: end; gap: 8px; }
 
 @media (max-width: 760px) {
-  .section-edit-action.secondary { min-block-size: 44px; }
+  .section-edit-action { min-block-size: 44px; }
   .organization-settings .organization-settings-form { grid-template-columns: minmax(0, 1fr); }
 }
 .process-toolbar-controls .section-edit-action { order: 1; }

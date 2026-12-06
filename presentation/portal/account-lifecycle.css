@@ -21,3 +21,12 @@
 .nama-version { display:block; font-size:11px; color:var(--text-secondary,#536272); }
 .side .nama-version { margin-block-start:auto; text-align:center; }
 @media(max-width:760px) { .account-form-grid { grid-template-columns:minmax(0,1fr); } }
+.sidebar-collapsed .side .nama-version { display:none; }
+.account-list-table thead th, .access-list-table thead th { position:sticky; top:0; z-index:2; background:var(--surface,#fff); box-shadow:inset 0 -1px var(--line); }
+.profile-dropdown .text-button { display:flex; align-items:center; gap:8px; }
+.organization-settings .smtp-panel { overflow:auto; min-height:0; }
+
+.topbar .avatar > .person-avatar, .mobile-menu-button > .person-avatar {
+  display:grid; place-items:center; width:30px; height:30px; overflow:hidden; border-radius:50%;
+}
+.topbar .person-avatar img { width:100%; height:100%; object-fit:cover; }

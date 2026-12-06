@@ -1,7 +1,11 @@
-import {normalizedHelpQuestion} from '../../supabase/functions/namayar-groq-test/product-guide';
+import {allowedKnowledge,resolveContext} from './context';
+import {demoAuth} from '../demo-auth';
+import type {HistoryMessage} from './LLMAdapter';
+import {authorizationSignature,authorizedContext,personalQuestion,personalReply} from './personal';
+import {findProductHelp,normalizedHelpQuestion} from '../../supabase/functions/namayar-groq-test/product-guide';
 import {namedEntities} from './retrieval';
 import{withinScope,refusalReply}from'./scope';
-import{useEffect,useRef,useState,type FormEvent}from'react';import{createPortal}from'react-dom';import{X,Send,BrushCleaning,ArrowUpLeft,ExternalLink,BookOpen,Route,Sparkles}from'lucide-react';import{Link,go}from'../ui';import{usePageContext}from'./PageContextProvider';import{NamayarAvatar}from'./NamayarAvatar';import type{ConversationState}from'./conversation';import{llmAdapter,fetchSharedQuota,type HistoryMessage}from'./LLMAdapter';import type{PageContext,Reply,AssistantLink}from'./types';import'./style.css';
+import{useEffect,useRef,useState,type FormEvent}from'react';import{createPortal}from'react-dom';import{X,Send,BrushCleaning,ArrowUpLeft,ExternalLink,BookOpen,Route,Sparkles}from'lucide-react';import{Link,go}from'../ui';import{usePageContext}from'./PageContextProvider';import{NamayarAvatar}from'./NamayarAvatar';import type{ConversationState}from'./conversation';import{llmAdapter,fetchSharedQuota}from'./LLMAdapter';import type{PageContext,Reply,AssistantLink}from'./types';import'./style.css';
 const idleMessages = [
  'دربارهٔ نما یا این صفحه سؤالی داری؟ از من بپرس.',
  'اولین باره اینجایی؟ بیا یه دور توی صفحه بزنیم.',
@@ -49,7 +53,31 @@ export function Namayar(){const{data,context,requestSelection}=usePageContext(),
  function close(){setClosing(true);setOpen(false);if(closeTimer.current)clearTimeout(closeTimer.current);closeTimer.current=setTimeout(()=>setClosing(false),160);requestAnimationFrame(()=>launcher.current?.focus({preventScroll:true}));}
  useEffect(()=>{if(!open||tour)return;const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!document.querySelector('dialog[open],[data-tour-dialog]')){event.preventDefault();close();}};window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[open,tour]);
  function startTour(){ownTour.current=true;setOpen(false);window.dispatchEvent(new Event('nama:tour-request'));}
- function resetConversation(){request.current?.abort();setThinking(false);setMessages([]);conversation.current={};setInput('');}
+ const previousScope=useRef<string|undefined>(undefined);
+ const modelTurns=useRef<HistoryMessage[]>([]);
+ function resetConversation(){previousScope.current=undefined;modelTurns.current=[];request.current?.abort();setThinking(false);setMessages([]);conversation.current={};setInput('');}
+ useEffect(()=>{
+   if(!window.__PORTAL_CONFIG__.accountLifecycle)return;
+   let identity:string|undefined;
+   const {data:{subscription}}=demoAuth.auth.onAuthStateChange((_event,session)=>{
+     if(identity!==session?.user.id)resetConversation();
+     identity=session?.user.id;
+   });
+   return ()=>subscription.unsubscribe();
+ },[]);
+ useEffect(()=>{
+   if(!open||!window.__PORTAL_CONFIG__.accountLifecycle)return;
+   let mounted=true;
+   async function refreshPermissions(){
+     const before=previousScope.current;
+     if(!before||document.hidden)return;
+     const current=await authorizedContext().then(authorizationSignature).catch(()=>null);
+     if(mounted&&before===previousScope.current&&current!==before)resetConversation();
+   }
+   const timer=window.setInterval(refreshPermissions,30000);
+   window.addEventListener('focus',refreshPermissions);
+   return ()=>{mounted=false;window.clearInterval(timer);window.removeEventListener('focus',refreshPermissions);};
+ },[open]);
  function toggleAi(){resetConversation();setAiEnabled(v=>!v);}
  async function send(value:string){
   const question=value.trim().slice(0,1200);
@@ -80,26 +108,56 @@ export function Namayar(){const{data,context,requestSelection}=usePageContext(),
   try{
     await Promise.resolve();
     if(controller.signal.aborted)return;
-    const history:HistoryMessage[]=messages.slice(-12).flatMap((message):HistoryMessage[]=>
-      message.role==='user'&&message.text?[{role:'user',content:message.text}]:
-      message.role==='assistant'&&message.reply?[{role:'assistant',content:message.reply.paragraphs.join(' ').slice(0,650)}]:[]);
     let receivedDelta=false;
+    const authorized=window.__PORTAL_CONFIG__.accountLifecycle?await authorizedContext().catch(error=>{
+      if(!controller.signal.aborted){
+        modelTurns.current=[];conversation.current={};previousScope.current=undefined;
+        setMessages(messages=>messages.filter(message=>message.id>=userId));
+      }
+      throw error;
+    }):null;
+    if(controller.signal.aborted)return;
+    if(authorized){
+      const fingerprint=authorizationSignature(authorized);
+      if(previousScope.current!==undefined&&previousScope.current!==fingerprint){
+        modelTurns.current=[];conversation.current={};
+        setMessages(messages=>messages.filter(message=>message.id>=userId));
+      }
+      previousScope.current=fingerprint;
+    }
+    const scoped=authorized?allowedKnowledge(authorized.data):data;
+    const scopedPage=authorized?resolveContext(scoped,origin.path,origin.entity):origin;
     const normalized=normalizedHelpQuestion(question);
     const tourRequest=/^(?:تور(?: صفحه)?|(?:تور|راهنمای) (?:این )?صفحه(?: رو| را)?(?: شروع کن| باز کن)?)$/.test(normalized);
     const exactShortcut=/^(?:داشبورد (?:power )?bi|(?:power )?bi داشبورد|(?:power )?bi)$/.test(normalized);
     const recordRequest=/مالک|متولی|دیاگرام|فرمول|مستند|ورودی|خروجی|تناوب|منبع داده|گزارش به|نقش|مرحله|ارتباط/.test(normalized);
     const recordFollowUp=/^(?:این|همین|اون|آن) |(?:مالکش|فرمولش|دیاگرامش|مراحلش|لینکش)/.test(normalized);
-    const namedRecord=recordRequest&&namedEntities(data,normalized).length===1;
+    const namedRecord=namedEntities(scoped,normalized).length>0;
     const navigation=/^(?:برو|ببر|باز کن|بریم)(?: |$)/.test(normalized);
-    const localHelp=tourRequest||exactShortcut||navigation||namedRecord||
+    const localHelp=Boolean(findProductHelp(question))||tourRequest||exactShortcut||navigation||namedRecord||
       (recordRequest&&recordFollowUp&&Boolean(origin.entity||conversation.current.entity));
-    const reply=!withinScope(data,origin,question)?refusalReply():
-      aiEnabled&&!localHelp?await llmAdapter.answer(question,origin,data,controller.signal,history,(fragment)=>{
+    const reply=!withinScope(scoped,scopedPage,question)?refusalReply():
+      authorized&&personalQuestion(normalized)?await personalReply(normalized,authorized,origin.entity?.kind==='process'?origin.entity.id:undefined):
+      aiEnabled&&!localHelp?await llmAdapter.answer(question,scopedPage,scoped,controller.signal,modelTurns.current,(fragment)=>{
         if(controller.signal.aborted)return;
         receivedDelta=true;
         updateDraft(visible+fragment);
-      }):(await import('./conversation')).converse(data,origin,question,conversation.current);
+      }):(await import('./conversation')).converse(scoped,scopedPage,question,conversation.current);
     if(controller.signal.aborted)return;
+    if(aiEnabled&&!localHelp&&!personalQuestion(normalized)&&withinScope(scoped,scopedPage,question)){
+      modelTurns.current=[...modelTurns.current,{role:'user' as const,content:question},{role:'assistant' as const,content:reply.paragraphs.join(' ')}].slice(-6);
+    }
+    if(authorized&&!authorized.admin){
+      const permitted=(link:AssistantLink)=>{
+        if(/^\/(admin|settings|namasaz)(\/|\?|$)/.test(link.href))return false;
+        if(!authorized.personId)return true;
+        if(link.href.startsWith('/okr'))return authorized.data.access?.view_okr===true;
+        if(link.href.includes('power-bi'))return authorized.data.access?.view_reports===true;
+        return true;
+      };
+      reply.links=reply.links.filter(permitted);reply.sources=reply.sources.filter(permitted);
+      if(reply.navigate&&!permitted({href:reply.navigate,label:''}))delete reply.navigate;
+    }
     if(!receivedDelta)await reveal(reply.paragraphs.join('\n\n'));
     if(controller.signal.aborted)return;
     if(aiEnabled)void fetchSharedQuota().then(v=>{if(!controller.signal.aborted)setQuotaPercent(v);});

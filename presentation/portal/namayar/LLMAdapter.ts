@@ -36,7 +36,7 @@ export class GatewayLLMAdapter implements LLMAdapter{
         headers:{...gatewayHeaders,'Content-Type':'application/json'},
         body:JSON.stringify({
           question:question.slice(0,1200),
-          context:{path:context.path,pageType:context.pageType,title:context.title,entity:context.entity},
+          context:{pageType:context.pageType},
           history:history.slice(-6).map(m=>({role:m.role,content:m.content.slice(0,600)})),stream:Boolean(onDelta)
         }),signal
       });
@@ -96,7 +96,7 @@ export class BackendLLMAdapter implements LLMAdapter{
     if(!withinScope(data,context,question))return refusalReply();
     const res=await this.fetcher(this.endpoint,{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({question:question.slice(0,1200),context:{path:context.path,pageType:context.pageType,entity:context.entity}}),signal
+      body:JSON.stringify({question:question.slice(0,1200),context:{pageType:context.pageType}}),signal
     });
     if(!res.ok)throw Error('ارتباط با دستیار سرور انجام نشد.');
     const raw=await res.json() as Record<string,unknown>;

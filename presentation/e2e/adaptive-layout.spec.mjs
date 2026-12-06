@@ -343,6 +343,7 @@ test('admin toolbars, goals and organization settings fit the requested viewport
     await page.goto('/#' + url);
     const action = page.getByRole('button', {name:label,exact:true});
     await expect(action).toBeVisible();
+    if(label!=='تنظیمات OKR')await expect(action).toHaveClass(/primary/);
     const position = await action.boundingBox();
     expect(position.x + position.width / 2).toBeLessThan(1368 / 2);
     if (label === 'ویرایش چارت') await capture(page,info,'chart-edit-1368');
@@ -353,7 +354,15 @@ test('admin toolbars, goals and organization settings fit the requested viewport
       await dialog.getByRole('button',{name:'افراد و تخصیص‌ها'}).click();
       await expect(dialog.getByRole('button',{name:'افزودن شخص'})).toBeVisible();
     }
-    if (label === 'ویرایش شاخص') await expect(dialog.getByLabel('نام شاخص',{exact:true})).toHaveValue(snapshot.kpis[0].name);
+    if (label === 'ویرایش شاخص') {
+      const field=dialog.getByLabel('نام شاخص',{exact:true});
+      await expect(field).toHaveValue(snapshot.kpis[0].name);
+      await field.fill('تغییر آزمایشی');
+      await dialog.getByRole('button',{name:'انصراف'}).click();
+      await action.click();
+      await expect(field).toHaveValue(snapshot.kpis[0].name);
+      await expect(dialog.locator('.namasaz-grid')).toHaveCount(0);
+    }
     if (label === 'تنظیمات OKR') {
       await expect(dialog.getByRole('button',{name:'دوره جدید'})).toBeVisible();
       await dialog.getByRole('button',{name:'مدیریت محورهای استراتژیک'}).click();
@@ -368,6 +377,7 @@ test('admin toolbars, goals and organization settings fit the requested viewport
     }
   }
   await page.goto('/#/processes/' + process.id);
+  await expect(page.getByRole('button',{name:'ویرایش شناسنامه',exact:true})).toHaveClass(/primary/);
   await page.getByRole('button',{name:'ویرایش شناسنامه',exact:true}).click();
   await expect(page.getByRole('button',{name:/ذخیره/}).first()).toBeVisible();
   await page.goto('/#/admin');
@@ -423,6 +433,8 @@ test('Power BI cancel and confirm affect only the registry card and survive relo
   await mountDemo(page);
   await page.goto('/#/kpis?tab=power-bi');
   const add = page.locator('.module-toolbar').getByRole('button',{name:'افزودن داشبورد'});
+  await expect(add).toHaveClass(/primary/);
+  await expect(add.locator('svg.lucide-plus')).toHaveCount(1);
   await add.click();
   await expect(page.getByLabel('نام داشبورد')).toBeVisible();
   await add.click();
@@ -624,7 +636,7 @@ test('SMTP password stays masked and test delivery reflects the backend result',
   await lifecycleFixture(page);
   await page.goto('/#/settings');
   await page.getByRole('button',{name:'تنظیمات ایمیل و SMTP'}).click();
-  const dialog = page.getByRole('dialog',{name:'تنظیمات ایمیل و SMTP'});
+  const dialog = page.getByRole('region',{name:'تنظیمات ایمیل و SMTP'});
   const password = dialog.locator('[name=smtpPassword]');
   await expect(password).toHaveValue('');
   await expect(password).toHaveAttribute('placeholder','••••••••');
@@ -669,4 +681,181 @@ test('recovery success returns to login and a reused link reports an error', asy
   await page.reload();
   await submit();
   await expect(page.getByRole('status')).toHaveText('پیوند بازیابی نامعتبر، منقضی یا استفاده‌شده است.');
+});
+
+test('chart bounds include portraits in both orientations and chart modes', async ({page})=>{
+  await mountDemo(page);
+  await page.setViewportSize({width:1368,height:743});
+  await page.goto('/#/organization/chart');
+  for(const mode of ['سمت‌های سازمانی','دپارتمان‌ها']){
+    await page.getByRole('radio',{name:mode,exact:true}).click();
+    for(const direction of ['افقی','عمودی']){
+      await page.getByRole('radio',{name:direction,exact:true}).click();
+      for(const zoom of ['بزرگ‌نمایی چارت','کوچک‌نمایی چارت']){
+        await page.getByRole('button',{name:zoom,exact:true}).click();
+        await expect.poll(()=>page.locator('.flow-org-node').evaluateAll(nodes=>{
+          if(nodes.length<2)return ['missing cards'];
+          const boxes=nodes.map(node=>{
+            const parts=[node,...node.querySelectorAll('.person-avatar,.node-toggle')].map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height);
+            return {left:Math.min(...parts.map(r=>r.left)),top:Math.min(...parts.map(r=>r.top)),right:Math.max(...parts.map(r=>r.right)),bottom:Math.max(...parts.map(r=>r.bottom))};
+          });
+          return boxes.flatMap((a,i)=>boxes.slice(i+1).filter(b=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom));
+        })).toEqual([]);
+      }
+    }
+  }
+});
+
+test('Namayar resolves multiple authenticated positions and rejects an inactive session',async({page})=>{
+  await mountDemo(page);
+  await page.goto('/#/dashboard');
+  await page.getByRole('button',{name:'باز کردن نمایار',exact:true}).click();
+  const panel=page.getByRole('dialog',{name:'گفتگو با نمایار'});
+  const positions=snapshot.positions.slice(0,2);
+  let active=true;
+  await page.route('**/rpc/nama_demo_session_access',route=>route.fulfill({json:{active,admin:false}}));
+  await page.route('**/rpc/nama_demo_my_positions',route=>route.fulfill({json:positions.map(p=>p.id)}));
+  await page.route('**/rpc/nama_demo_claim_account',route=>route.fulfill({json:snapshot.persons[0].id}));
+  const ask=async question=>{
+    await panel.locator('textarea').fill(question);
+    await panel.getByRole('button',{name:'ارسال سؤال'}).click();
+  };
+  await ask('من چه سمتی دارم؟');
+  for(const p of positions)await expect(panel).toContainText(p.title);
+  const kpi=snapshot.kpis.find(k=>!['KPI-03','KPI-04'].includes(k.code));
+  await page.route('**/rpc/nama_demo_authenticated_snapshot',route=>route.fulfill({json:{...snapshot,
+    access:{all_kpis:true},kpis:[{...kpi,code:'FIXTURE',name:'شاخص سمت خودم',target_value:null},{...snapshot.kpis[1],name:'شاخص سمت دیگر'}],
+    kpiOrgLinks:[{position_id:positions[1].id,kpi_id:kpi.id,org_unit_id:null}]}}));
+  await ask('شاخص‌های مرتبط با سمت من کدام‌اند؟');
+  await expect(panel).toContainText('شاخص سمت خودم');
+  await expect(panel).toContainText('هدف: ثبت نشده');
+  await expect(panel).not.toContainText('شاخص سمت دیگر');
+  const goal={...portfolio.objectives[0],title:'هدف دورهٔ جاری واحد',ownerUnitId:positions[0].org_unit_id,level:'DEPARTMENT'};
+  await page.route('**/rpc/nama_demo_my_goals',route=>route.fulfill({json:{...portfolio,wholeOrg:false,
+    objectives:[goal],keyResults:[{...portfolio.keyResults[0],objectiveId:goal.id,title:'نتیجهٔ ثبت‌شده'}]}}));
+  await ask('اهداف دپارتمان من چیست؟');
+  await expect(panel).toContainText(goal.title);
+  await expect(panel).toContainText('نتیجهٔ ثبت‌شده');
+  await ask('اهداف کل سازمان چیست؟');
+  await expect(panel).toContainText('اهداف کل سازمان خارج از سطح دسترسی فعلی شماست');
+  active=false;
+  await ask('دپارتمان من کدام است؟');
+  await expect(panel).toContainText('نشست یا دسترسی حساب تغییر کرده است');
+});
+
+test('desktop version, account actions and opaque frozen table headers',async({page})=>{
+  await lifecycleFixture(page);
+  await page.setViewportSize({width:1368,height:743});
+  await page.goto('/#/admin/users');
+  const version=page.locator('.side .nama-version');
+  await expect(version).toBeHidden();
+  await page.locator('.layout-menu-toggle:visible').click();
+  await expect(version).toBeVisible();
+  await page.locator('.profile-menu summary').click();
+  await expect(page.locator('.profile-dropdown button')).toHaveText(['تغییر رمز عبور','خروج از حساب']);
+  await page.locator('.profile-menu summary').click();
+  for(const [path,table] of [['users','account-list-table'],['access','access-list-table']]){
+    await page.goto('/#/admin/'+path);
+    const header=page.locator('.'+table+' thead th').first();
+    await expect(header).toHaveCSS('position','sticky');
+    expect(await header.evaluate(el=>getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
+  }
+});
+
+test('general Namayar request sends no record context or personal conversation',async({page})=>{
+  await mountDemo(page);
+  const bodies=[];
+  await page.route('**/functions/v1/namayar-gemini',route=>{
+    if(route.request().method()==='GET')return route.fulfill({json:{remaining_percent:99}});
+    bodies.push(route.request().postDataJSON());
+    return route.fulfill({json:{paragraphs:['پاسخ آزمایشی مدل'],links:[],sources:[]}});
+  });
+  await page.route('**/rpc/nama_demo_session_access',route=>route.fulfill({json:{active:true,admin:true}}));
+  await page.goto('/#/kpis/'+snapshot.kpis[0].id);
+  await page.getByRole('button',{name:'باز کردن نمایار',exact:true}).click();
+  const panel=page.getByRole('dialog',{name:'گفتگو با نمایار'});
+  const ask=async question=>{
+    await panel.locator('textarea').fill(question);
+    await panel.getByRole('button',{name:'ارسال سؤال'}).click();
+  };
+  await ask('من چه سمتی دارم؟');
+  await expect(panel).toContainText('شخص سازمانی به این حساب متصل نیست');
+  await ask('تفاوت اثربخشی و کارایی چیست؟');
+  await expect(panel).toContainText('پاسخ آزمایشی مدل');
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0].context).toEqual({pageType:'kpi'});
+  expect(bodies[0].history).toEqual([]);
+  await page.evaluate(()=>{
+    const key='nama-demo-admin-session-v2';
+    const session=JSON.parse(localStorage.getItem(key));
+    session.user={...session.user,id:crypto.randomUUID(),email:'viewer@nama-demo.example',app_metadata:{}};
+    localStorage.setItem(key,JSON.stringify(session));
+    const channel=new BroadcastChannel(key);
+    channel.postMessage({event:'SIGNED_IN',session});channel.close();
+  });
+  await expect(page.getByText('پاسخ آزمایشی مدل',{exact:true})).toHaveCount(0);
+});
+
+for(const admin of [true,false]){
+  test('page tours advance for chart role '+(admin?'admin':'viewer on mobile'),async({page})=>{
+    await mountDemo(page,admin);
+    await page.setViewportSize({width:admin?1368:390,height:743});
+    await page.goto('/#/organization/chart');
+    await expect(page.locator('[data-tour="chart-focus"]').first()).toBeVisible();
+    if(admin)await page.getByRole('button',{name:'راهنمای این صفحه',exact:true}).click();
+    else{
+      await page.getByRole('button',{name:'باز کردن نمایار',exact:true}).click();
+      await page.locator('.namayar-panel').getByRole('button',{name:/تور|راهنمای.*صفحه/}).first().click();
+    }
+    const tour=page.locator('[data-tour-dialog]');
+    await expect(tour).toBeVisible();
+    const seen=[];
+    while(await tour.count()){
+      expect(seen.length).toBeLessThan(20);
+      seen.push(await tour.locator('h2').innerText());
+      const rect=await tour.locator('.tour-popover').boundingBox();
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.x+rect.width).toBeLessThanOrEqual((await page.viewportSize()).width);
+      await tour.getByRole('button',{name:/بعدی|پایان راهنما/}).click();
+    }
+    expect(seen.includes('مدیریت ساختار')).toBe(admin);
+  });
+}
+
+test('header uses the linked person photo on desktop and mobile',async({page})=>{
+  await mountDemo(page,false);
+  const person=snapshot.persons[0];
+  const photo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII=';
+  await page.route('**/rpc/nama_demo_claim_account',route=>route.fulfill({json:person.id}));
+  await page.route('**/rpc/nama_demo_authenticated_snapshot',route=>route.fulfill({json:{...snapshot,
+    persons:[{...person,avatar_data_url:photo}],access:{all_kpis:false,all_processes:false,view_reports:false,view_okr:false}}}));
+  await page.goto('/#/dashboard');
+  for(const [width,selector] of [[1368,'.profile-menu summary'],[390,'.mobile-menu-button']]){
+    await page.setViewportSize({width,height:743});
+    const image=page.locator(selector+' img');
+    await expect(image).toBeVisible();
+    expect(await image.evaluate(el=>el.complete&&el.naturalWidth>0)).toBe(true);
+  }
+});
+
+test('manual KPI profile saves supported fields independently of the wizard',async({page})=>{
+  await mountDemo(page);
+  await page.goto('/#/kpis?tab=profiles');
+  await expect(page.getByRole('button',{name:'ثبت مقادیر',exact:true})).toHaveClass(/primary/);
+  const indicator=snapshot.kpis[0];
+  await page.goto('/#/kpis/'+indicator.id);
+  await page.getByRole('button',{name:'ویرایش شاخص'}).click();
+  const dialog=page.getByRole('dialog',{name:'ویرایش شاخص'});
+  const name=dialog.getByLabel('نام شاخص',{exact:true});
+  await name.fill('شاخص ویرایش دستی');
+  for(const label of ['تعریف شاخص','فرمول محاسبه','واحد سنجش','تناوب']){
+    const field=dialog.getByLabel(label,{exact:true});
+    if(!(await field.inputValue()))await field.fill('مقدار آزمایشی');
+  }
+  await dialog.getByLabel('دپارتمان مرتبط').selectOption({index:1});
+  await dialog.getByLabel('سمت مرتبط').selectOption('');
+  await dialog.getByRole('button',{name:'ذخیره',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'شاخص ویرایش دستی',exact:true})).toBeVisible();
 });

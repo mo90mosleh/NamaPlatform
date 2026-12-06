@@ -115,10 +115,14 @@ export function availablePowerBiReports(data: Data) {
   return mayViewReports(data) ? visibleReports(readMonitoring(storageKey(data))) : [];
 }
 
-export function latestKpiValue(data: Data, id: string) {
+export function latestKpiMeasurement(data: Data, id: string) {
   const latest = readMonitoring(storageKey(data), initialModel(data)).measurements.filter(row => row.kpiId === id)
     .sort((a, b) => b.date.localeCompare(a.date))[0];
-  return latest && current(latest);
+  return latest && {...current(latest),date:latest.date};
+}
+
+export function latestKpiValue(data:Data,id:string) {
+  return latestKpiMeasurement(data,id);
 }
 
 function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurement[]; targets:number[]}) {
@@ -298,7 +302,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
           aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
           onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
       </div>}
-      {tab === 'profiles'&&<button type="button" className="secondary" aria-expanded={entryOpen}
+      {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
         onClick={()=>setEntryOpen(!entryOpen)}><Save size={16}/>ثبت مقادیر</button>}
     </div>
     {message && <p className={'alert ' + (message.error ? 'error' : 'success')} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
