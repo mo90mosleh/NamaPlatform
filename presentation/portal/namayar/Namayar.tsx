@@ -184,8 +184,16 @@ export function Namayar(){const{data,context,requestSelection}=usePageContext(),
  function submit(e:FormEvent){e.preventDefault();void send(input);}
  const sidebar=callout&&!open&&!tour?document.getElementById("main-sidebar"):null;
  const avatarState = thinking ? 'thinking' : input ? 'listening' : reaction === 'idle' ? 'awake' : reaction;
+ const [mobileHeader,setMobileHeader]=useState<Element|null>(null);
+ useEffect(()=>{
+   const media=matchMedia('(max-width:760px)');
+   const update=()=>setMobileHeader(media.matches?document.getElementById('desktop-assistance-controls'):null);
+   update();media.addEventListener('change',update);
+   return ()=>media.removeEventListener('change',update);
+ },[]);
+ const launcherButton=<button ref={launcher} className={'namayar-launcher '+(open?'is-open':'')} aria-label={open?'بستن نمایار':'باز کردن نمایار'} title="نمایار — درباره نما، این صفحه یا موضوعات عمومی بپرسید" aria-expanded={open} aria-controls="namayar-panel" onClick={()=>open?close():setOpen(true)}><NamayarAvatar state={open ? avatarState : 'idle'}/><span className="namayar-launcher-label">نمایار</span></button>;
  return createPortal(<div className={'namayar-root '+(tour?'tour-active':'')} data-feedback-ui="true" data-namayar-ui="true">
- {!tour&&<button ref={launcher} className={'namayar-launcher '+(open?'is-open':'')} aria-label={open?'بستن نمایار':'باز کردن نمایار'} title="نمایار — درباره نما، این صفحه یا موضوعات عمومی بپرسید" aria-expanded={open} aria-controls="namayar-panel" onClick={()=>open?close():setOpen(true)}><NamayarAvatar state={open ? avatarState : 'idle'}/><span className="namayar-launcher-label">نمایار</span></button>}
+ {!tour&&(mobileHeader?createPortal(launcherButton,mobileHeader):launcherButton)}
  {sidebar&&createPortal(<span className="namayar-idle-callout" aria-hidden="true">{callout}</span>,sidebar)}
  {(open||closing)&&!tour&&<section ref={panel} id="namayar-panel" className={'namayar-panel '+(closing?'is-closing':'')} inert={!open} role="dialog" aria-label="گفتگو با نمایار" aria-modal="false" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close();}}}><header className="namayar-header"><NamayarAvatar small state={avatarState}/><div><h2>نمایار</h2><small>{aiEnabled?'گفت‌وگوی هوشمند فعال':'همراه و راهنمای شما'}</small></div>{thinking&&<span className="namayar-readiness" role="status">{messages.at(-1)?.reply?.paragraphs[0]?'در حال نوشتن…':'در حال بررسی…'}</span>}<button className="icon-button" aria-label="پاک کردن گفتگو" title="پاک کردن گفتگو" disabled={!messages.length&&!thinking} onClick={()=>{request.current?.abort();setThinking(false);setMessages([]);conversation.current={};setInput('');textbox.current?.focus();}}><BrushCleaning size={17}/></button>{llmAdapter.enabled&&<button type="button" className={'namayar-ai-toggle '+(aiEnabled?'is-active':'')} aria-pressed={Boolean(aiEnabled)} aria-label={aiEnabled?'خاموش کردن حالت هوشمند':'روشن کردن حالت هوشمند'} title={aiEnabled?'خاموش کردن حالت هوشمند':'فعال‌سازی حالت هوشمند'} onClick={toggleAi}><span>AI</span>{aiEnabled&&<Sparkles size={16} aria-hidden="true"/>}</button>}{aiEnabled&&quotaPercent!==null&&<QuotaRing percent={quotaPercent}/>}<button className="icon-button" aria-label="بستن پنل نمایار" title="بستن" onClick={close}><X size={19}/></button></header>
 

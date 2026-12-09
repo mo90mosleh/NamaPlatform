@@ -102,3 +102,9 @@ body:has(.feedback-root) .namayar-launcher{bottom:calc(var(--navigation-height) 
 @keyframes nama-loading-blink { 47%,52% { transform:scaleY(.15); } 44%,55% { transform:scaleY(1); } }
 @keyframes nama-loading-tap { to { transform:translateY(3px); } }
 @keyframes nama-loading-data { to { opacity:.45; } }
+
+@media(max-width:760px){
+ .topbar #desktop-assistance-controls .namayar-launcher{position:static;inset:auto;display:grid;place-items:center;width:36px;height:36px;padding:0;margin:0;border:0;background:transparent;box-shadow:none}
+ .topbar #desktop-assistance-controls .namayar-avatar{width:34px;height:34px}
+ .topbar #desktop-assistance-controls .namayar-launcher-label{display:none}
+}

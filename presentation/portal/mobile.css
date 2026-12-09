@@ -42,7 +42,8 @@
  .chart-header .chart-header-switches{gap:4px;align-items:center;flex-wrap:wrap}
  .chart-header .chart-header-switches>.segmented-control{width:auto;flex:0 0 auto;gap:1px;padding:2px;border-radius:9px}
  .chart-header .chart-header-switches button{min-height:34px;min-width:28px;padding:3px 6px;white-space:nowrap;border-radius:6px;font-size:11px}
- .chart-header .chart-format-switch svg,.chart-header .chart-view-switch svg{display:none}
+ .chart-header .segmented-control button{display:inline-flex;align-items:center;justify-content:center;gap:3px}
+ .chart-header .segmented-control button svg{display:block;width:14px;height:14px;flex:none}
  .chart-header .chart-direction-switch button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 .mobile-chart-crumbs,.mobile-chart-crumbs>span { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }

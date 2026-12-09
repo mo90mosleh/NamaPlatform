@@ -104,3 +104,9 @@
 .app.chart-focus-mode .chart-zoom-compact .flow-org-node .node-select strong { font-size:20px; line-height:1.25; }
 
 .app.chart-focus-mode .chart-header[hidden]{display:none}
+
+.app.chart-focus-mode .chart-person-names{color:var(--text-secondary,#475569);display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.5}
+
+/* React Flow connects to the outside of each handle. Anchor that side on the card border. */
+.flow-org-node > .react-flow__handle-left {left:-1px;transform:translateY(-50%)}
+.flow-org-node > .react-flow__handle-right {right:-1px;transform:translateY(-50%)}

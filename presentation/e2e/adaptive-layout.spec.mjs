@@ -691,6 +691,21 @@ test('chart bounds include portraits in both orientations and chart modes', asyn
     await page.getByRole('radio',{name:mode,exact:true}).click();
     for(const direction of ['افقی','عمودی']){
       await page.getByRole('radio',{name:direction,exact:true}).click();
+      await expect(page.locator(mode==='دپارتمان‌ها'?'.department-position-title small':'.chart-person-names').first()).toBeVisible();
+      if(direction==='افقی'){
+        await expect.poll(()=>page.locator('.react-flow__edge').evaluateAll(edges=>{
+          if(!edges.length)return false;
+          return edges.every(edge=>{
+            const [source,target]=edge.dataset.id.split('->');
+            const path=edge.querySelector('.react-flow__edge-path');
+            const point=(length)=>path.getPointAtLength(length).matrixTransform(path.getScreenCTM());
+            return [[source,point(0),'left'],[target,point(path.getTotalLength()),'right']].every(([id,p,side])=>{
+              const rect=document.querySelector('.react-flow__node[data-id="'+id+'"] .flow-org-node').getBoundingClientRect();
+              return Math.abs(rect[side]-p.x)<2 && Math.abs((rect.top+rect.bottom)/2-p.y)<2;
+            });
+          });
+        })).toBe(true);
+      }
       for(const zoom of ['بزرگ‌نمایی چارت','کوچک‌نمایی چارت']){
         await page.getByRole('button',{name:zoom,exact:true}).click();
         await expect.poll(()=>page.locator('.flow-org-node').evaluateAll(nodes=>{
@@ -859,3 +874,49 @@ test('manual KPI profile saves supported fields independently of the wizard',asy
   await page.reload();
   await expect(page.getByRole('heading',{name:'شاخص ویرایش دستی',exact:true})).toBeVisible();
 });
+for(const admin of [true,false]){
+ test('chart review captures '+(admin?'admin':'personal'),async({page},info)=>{
+  await mountDemo(page,admin);
+  const position=snapshot.positions[0],personId=snapshot.assignments.find(a=>a.position_id===position.id).person_id;
+  if(!admin){
+   const image=readFileSync(new URL('../data/avatars/sample-10.webp',import.meta.url)).toString('base64');
+   await page.route('**/rpc/nama_demo_claim_account',r=>r.fulfill({json:personId}));
+   await page.route('**/rpc/nama_demo_authenticated_snapshot',r=>r.fulfill({json:{...snapshot,access:{},persons:snapshot.persons.map(p=>p.id===personId?{...p,avatar_data_url:'data:image/webp;base64,'+image}:p)}}));
+  }
+  for(const width of [1368,360,390,430]){
+   await page.setViewportSize({width,height:width===1368?743:844});
+   await page.goto('/#/organization/chart');
+   const direction=page.getByRole('radio',{name:'افقی',exact:true});
+   const diagram=page.getByRole('radio',{name:'نمودار',exact:true});
+   if(await diagram.isVisible())await diagram.click();
+   await expect(direction).toBeVisible();
+   await direction.click();
+   await expect(page.locator('.flow-org-node').first()).toBeVisible();
+   await page.evaluate(id=>window.dispatchEvent(new CustomEvent('nama:chart-center',{detail:{id}})),position.id);
+   await expect(page.locator('.chart-person-names').first()).toBeVisible();
+   if(width<761){
+    await expect(page.locator('.topbar .namayar-launcher')).toBeVisible();
+    await expect(page.locator('.namayar-launcher')).toHaveCount(1);
+    await expect(page.locator('.topbar .tour-launcher')).toHaveCount(0);
+    for(const icon of await page.locator('.chart-header [role=radio] svg').all())await expect(icon).toBeVisible();
+    await expect(page.locator(admin?'.mobile-menu-button svg':'.mobile-menu-button img')).toBeVisible();
+   }else{
+    await expect(page.locator('.namayar-root .namayar-launcher')).toBeVisible();
+    await expect(page.locator('.tour-launcher')).toBeVisible();
+   }
+   await page.waitForTimeout(350);
+   await page.screenshot({path:(globalThis.process.env.NAMA_VISUAL_DIR??info.outputDir)+'/'+(admin?'admin':'personal')+'-'+width+'.png',animations:'disabled'});
+   if(width===390||width===1368){
+    for(const mode of ['دپارتمان‌ها','سمت‌های سازمانی']){
+     await page.getByRole('radio',{name:mode,exact:true}).click();
+     await page.getByRole('radio',{name:'عمودی',exact:true}).click();
+     const card=page.locator(mode==='دپارتمان‌ها'?'.flow-department-node:has(.department-position-title small)':'.flow-org-node:has(.chart-person-names)').first();
+     const id=await card.locator('..').getAttribute('data-id');
+     await page.evaluate(id=>window.dispatchEvent(new CustomEvent('nama:chart-center',{detail:{id}})),id);
+     await page.waitForTimeout(350);
+     await page.screenshot({path:(globalThis.process.env.NAMA_VISUAL_DIR??info.outputDir)+'/'+(admin?'admin':'personal')+'-'+width+(mode==='دپارتمان‌ها'?'-departments':'-positions')+'-vertical.png',animations:'disabled'});
+    }
+   }
+  }
+ });
+}

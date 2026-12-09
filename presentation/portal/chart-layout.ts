@@ -5,9 +5,9 @@ export type ChartItem={id:string;parentId:string|null;label:string;subtitle?:str
 export type ChartDirection='horizontal'|'vertical';
 export function chartNodeSize(item:ChartItem,admin:boolean) {
  if(item.departmentPositions) return {width:308,height:222};
- return {width:212,height:(admin?124:104)+(item.kind==='position'||item.people?.length?24:0)};
+ return {width:212,height:(admin?124:104)+(item.kind==='position'||item.people?.length?24:0)+(item.people?.length?22:0)};
 }
-// The outer React Flow node includes the largest portrait rendered at any zoom.
+// The Dagre reservation includes the largest portrait rendered at any zoom.
 export function chartInsets(item:ChartItem) {
  const portraits=item.people?.length??0;
  return {top:portraits ? (portraits===1&&item.kind==='position'?38:26)+4 : 4,
@@ -19,11 +19,17 @@ export function layoutChart(items:ChartItem[],admin=false,direction:ChartDirecti
  const ids=new Set(items.map(n=>n.id));
  for(const n of items){
    const card=chartNodeSize(n,admin), inset=chartInsets(n);
-   graph.setNode(n.id,{width:card.width+2*inset.side,height:card.height+inset.top+inset.bottom});
+   graph.setNode(n.id,{width:card.width+2*inset.side,height:card.height+(direction==='horizontal'?2*Math.max(inset.top,inset.bottom):inset.top+inset.bottom)});
  }
  for(const n of items)if(n.parentId&&ids.has(n.parentId))graph.setEdge(n.parentId,n.id);
  dagre.layout(graph);
- return items.map(n=>{const {x,y,width,height}=graph.node(n.id);return{...n,x:x-width/2,y:y-height/2,width,height};});
+ // Dagre reserves portrait clearance. React Flow measures only the physical card
+ // so its handles and the orthogonal edges share the same coordinate system.
+ return items.map(n=>{
+   const center=graph.node(n.id), card=chartNodeSize(n,admin);
+   const y=direction==='horizontal'?center.y-card.height/2:center.y-center.height/2+chartInsets(n).top;
+   return {...n,...card,x:center.x-card.width/2,y};
+ });
 }
 // Follow IDs only. No synthetic parents and no changes to stored reporting relationships.
 export function visibleChartItems(items:ChartItem[],closed:Set<string>,focusId:string|null){
