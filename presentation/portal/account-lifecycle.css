@@ -23,7 +23,16 @@
 @media(max-width:760px) { .account-form-grid { grid-template-columns:minmax(0,1fr); } }
 .sidebar-collapsed .side .nama-version { display:none; }
 .account-list-table thead th, .access-list-table thead th { position:sticky; top:0; z-index:2; background:var(--surface,#fff); box-shadow:inset 0 -1px var(--line); }
-.profile-dropdown .text-button { display:flex; align-items:center; gap:8px; }
+.account-menu-actions { display:grid; direction:rtl; }
+.account-menu-actions form { margin:0; }
+.account-menu-actions .text-button {
+ display:flex; align-items:center; justify-content:flex-start; gap:8px; width:100%; height:38px;
+ margin:0; padding:0 12px; border:0; border-radius:var(--radius-control); background:transparent;
+ color:var(--action); font:inherit; text-align:start; text-decoration:none;
+}
+.account-menu-actions .text-button svg { width:17px; height:17px; flex:none; }
+.account-menu-actions .text-button:is(:hover,:focus-visible) { background:var(--surface-muted,#f2f5f8); }
+.mobile-menu-sheet .account-menu-actions { margin-block-start:12px; }
 .organization-settings .smtp-panel { overflow:auto; min-height:0; }
 
 .topbar .avatar > .person-avatar, .mobile-menu-button > .person-avatar {

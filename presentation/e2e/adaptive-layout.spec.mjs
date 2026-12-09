@@ -920,3 +920,29 @@ for(const admin of [true,false]){
   }
  });
 }
+
+for(const local of [true,false]){
+ test('Documents and account row alignment for '+(local?'local':'external')+' provider',async({page},info)=>{
+  await lifecycleFixture(page,{local});
+  await page.goto('/#/dashboard');
+  for(const width of [1368,390]){
+   await page.setViewportSize({width,height:width===390?844:743});
+   const mobile=width===390;
+   await page.locator(mobile?'.mobile-menu-button':'.profile-menu summary').click();
+   const group=page.locator((mobile?'.mobile-menu-sheet':'.profile-dropdown')+' .account-menu-actions');
+   const rows=group.locator('.text-button');
+   await expect(rows).toHaveText(local?['مستندات','تغییر رمز عبور','خروج از حساب']:['مستندات','خروج از حساب']);
+   await expect(page.locator('.side a[href="#/documents"], .mobile-menu-sheet nav a[href="#/documents"]')).toHaveCount(0);
+   const boxes=await rows.evaluateAll(nodes=>nodes.map(node=>{
+     const r=node.getBoundingClientRect(),icon=node.querySelector('svg').getBoundingClientRect();
+     return [r.height,icon.x,icon.width,icon.height,getComputedStyle(node).gap,getComputedStyle(node).padding];
+   }));
+   for(const box of boxes)expect(box).toEqual(boxes[0]);
+   await page.screenshot({path:info.outputPath('account-menu-'+width+'.png'),animations:'disabled'});
+   await group.getByRole('link',{name:'مستندات'}).click();
+   await expect(page).toHaveURL(/#\/documents$/);
+   await expect(group).toBeHidden();
+   await page.goto('/#/dashboard');
+  }
+ });
+}
