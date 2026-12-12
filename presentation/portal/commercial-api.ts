@@ -1,4 +1,6 @@
 import {authClient} from './auth';
+import {MODULE_REGISTRY} from '../modular-core/registry';
+import {portfolioIsValid} from './okr/model';
 import type {Data} from './types';
 
 async function rpc(name: string, args?: Record<string, unknown>) {
@@ -14,11 +16,17 @@ async function rpc(name: string, args?: Record<string, unknown>) {
 
 export async function commercialSnapshot(): Promise<Data> {
   const snapshot = await rpc('nama_commercial_snapshot');
-  if (!snapshot?.organization?.id || !snapshot?.user || typeof snapshot.policyGeneration !== 'string' ||
-      !snapshot.moduleAvailability || typeof snapshot.moduleAvailability !== 'object') {
+  if (!snapshot?.organization?.id || !snapshot?.user || typeof snapshot.policyGeneration !== 'string' || !/^\d+$/.test(snapshot.policyGeneration) ||
+      !snapshot.moduleAvailability || typeof snapshot.moduleAvailability !== 'object' ||
+      Array.isArray(snapshot.moduleAvailability) ||
+      Object.entries(snapshot.moduleAvailability).some(([id,value]) =>
+        typeof value !== 'boolean' || !MODULE_REGISTRY.some(entry => entry.id === id))) {
     throw Error('اطلاعات سازمان قابل دریافت نیست.');
   }
-  return snapshot;
+  const okr = snapshot.okr;
+  return {...snapshot,okr:portfolioIsValid(okr?.portfolio)
+    ? {portfolio:okr.portfolio,initial:portfolioIsValid(okr.initial)?okr.initial:okr.portfolio}
+    : undefined};
 }
 
 export async function recordCommercialKpi(args: {
@@ -30,4 +38,16 @@ export async function recordCommercialKpi(args: {
 
 export async function saveCommercialKpi(profile: Record<string, string>, id?: string, expected?: string) {
   await rpc('nama_commercial_save_kpi', {p_profile:profile, p_id:id ?? null, p_expected:expected ?? null});
+}
+
+// An anonymous, deployment-scoped projection for the public login only.
+export async function commercialPublicModules(signal: AbortSignal): Promise<string[]> {
+  const {url,publishableKey} = window.__PORTAL_CONFIG__;
+  if (!url || !publishableKey) return [];
+  const endpoint = new URL(url);
+  endpoint.pathname = endpoint.pathname.replace(/\/$/,'')+'/rest/v1/rpc/nama_commercial_public_modules';
+  const response = await fetch(endpoint,{headers:{apikey:publishableKey},cache:'no-store',signal});
+  if (!response.ok) return [];
+  const value:unknown = await response.json();
+  return Array.isArray(value)?value.filter(id=>id==='org_chart'||id==='kpi'):[];
 }
