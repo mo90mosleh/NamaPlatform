@@ -15,3 +15,6 @@
   .demo-login-page { grid-template-columns: minmax(0, 1fr); max-width: 520px; gap: 12px; padding: 12px; }
   .demo-login-page .dashboard-tour { min-height: 200px; }
 }
+.commercial-login-single { grid-template-columns: minmax(0, 1fr); max-width: 560px; }
+.commercial-login .demo-login-form { padding: clamp(16px, 3vw, 36px); }
+.commercial-login .demo-login-form .settings-panel { padding: 0; border: 0; box-shadow: none; }

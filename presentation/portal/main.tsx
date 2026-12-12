@@ -9,11 +9,11 @@ const feedbackTool = config.feedbackEnabled === false
   ? null
   : <Suspense fallback={null}><Feedback/></Suspense>;
 
-createRoot(document.getElementById('app')!).render(<App feedback={config.demoManagement ? feedbackTool : null}/>);
+createRoot(document.getElementById('app')!).render(<App feedback={config.demoManagement || config.commercial ? feedbackTool : null}/>);
 const feedbackMount = document.createElement('div');
 feedbackMount.id = 'feedback-mount';
 document.body.append(feedbackMount);
-createRoot(feedbackMount).render(<>{!config.demoManagement && feedbackTool}<GuidedTour/></>);
+createRoot(feedbackMount).render(<>{!config.commercial && !config.demoManagement && feedbackTool}{!config.commercial&&<GuidedTour/>}</>);
 
 import './workspace-frame.css';
 

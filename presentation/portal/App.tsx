@@ -1,3 +1,7 @@
+import {CommercialLogin} from './CommercialLogin';
+import {GuidedTour} from './GuidedTour';
+import {useAvailability,AvailabilityContext} from './AvailabilityContext';
+import {createAvailability,decideRoute,type PolicyStatus} from './availability';
 import {ManualKpiForm} from './ManualKpiForm';
 import {LifecycleAccounts} from './LifecycleAccounts';
 import {MailSettings} from './MailSettings';
@@ -12,11 +16,10 @@ import {demoAuth, signOutDemoAdmin} from './demo-auth';
 import {openTableRow,useTableSort} from './SortableTable';
 import {routeQuery} from './ui';
 import {ProcessIcon} from './ProcessIcon';
-import {DashboardDate, DashboardSearch, DashboardWidgets, rememberVisit} from './DashboardWidgets';
+import {DashboardDate, DashboardKpiSummary, DashboardModules, DashboardSearch, DashboardWidgets, rememberVisit} from './DashboardWidgets';
 import {QuickLinks} from './QuickLinks';
 import {activeKpiTargets} from './okr/kpi-targets';
 import {loadPortfolio} from './okr/portfolio-storage';
-import {moduleAvailable} from '../modular-core/entitlements';
 import {KpiMonitoring, latestKpiValue} from './KpiMonitoring';
 import './process-workspace.css';
 import {governanceSectionForPath} from './process-governance';
@@ -59,15 +62,16 @@ function Skeleton(){
  </div>;
 }
 function Dashboard({data}:{data:Data}) {
- return <div className="layout-page layout-fill dashboard-page"><div className="dashboard-top"><DashboardDate/><DashboardSearch data={data}/></div><QuickLinks data={data}/><DashboardWidgets data={data}/></div>;
+ const availability=useAvailability();
+ return <div className="layout-page layout-fill dashboard-page"><div className="dashboard-top"><DashboardDate/><DashboardSearch data={data}/></div>{availability.status==='restricted'&&<p className="alert warning" role="status">اطلاعات دسترسی در دسترس نیست.</p>}<DashboardModules data={data}/><DashboardKpiSummary data={data}/><QuickLinks data={data}/><DashboardWidgets data={data}/></div>;
 }
-function KPIList({data,id,reportId,refresh}:{data:Data;id?:string;reportId?:string;refresh:()=>Promise<void>}){const [editing,setEditing]=useState(false);const [creating,setCreating]=useState(false);const [search,setSearch]=useState(''),[status,setStatus]=useState(''),[scope,setScope]=useState(''),filter=useOrganizationFilters(data,'kpis');const sort=useTableSort();const columnLabels=['کد','عنوان شاخص','سطح ارزیابی','سمت یا دپارتمان مرتبط','تناوب','آمادگی داده','مقدار واقعی'];if(id){const k=data.kpis.find(x=>x.id===id),latest=(config.demoManagement||config.commercial)?latestKpiValue(data,id):undefined;if(!k)return <Empty title="شاخص پیدا نشد" text="شاخص موردنظر در دسترس نیست."/>;return <><div className="kpi-profile-page"><Heading title={k.name} description="شناسنامهٔ شاخص عملکرد" action={<><bdi className="code">{k.code}</bdi>{(config.demoManagement||config.commercial)&&data.user.role==='ADMIN'&&!k.archived_at&&<EditAction label="ویرایش شاخص" onClick={()=>setEditing(true)}/>}</>}/><div className="detail-grid"><section className="panel padded"><div className="panel-title"><h2>تعریف شاخص</h2><Badge value={k.readiness_status}/></div><p className="description">{k.description}</p><div className="formula"><small>فرمول</small><p>{k.formula_text??'ثبت نشده'}</p></div><div className="facts"><div><span>سطح ارزیابی</span><b>{kpiOrganization(data,k.id).label}</b></div><div><span>دپارتمان مرتبط</span><b>{kpiOrganization(data,k.id).units.map(u=>u.name).join('، ')||'تعیین نشده'}</b></div><div><span>سمت مرتبط</span><b>{kpiOrganization(data,k.id).roles.map(p=>p.title).join('، ')||'—'}</b></div><div><span>واحد سنجش</span><b>{k.unit??'—'}</b></div><div><span>تناوب</span><b>{k.frequency??'—'}</b></div><div><span>منبع داده</span><b>{k.data_source??'—'}</b></div></div></section>{latest?<section className="panel padded"><h2>آخرین مقدار ثبت‌شده</h2><p>{number.format(latest.value)} {k.unit}</p><Link to="/kpis">داشبورد شاخص‌ها</Link></section>:<Empty title="هنوز اندازه‌گیری ثبت نشده است" text="مقدار واقعی پس از ثبت اندازه‌گیری در این بخش نمایش داده می‌شود."/>}</div><Requirements data={data} kpiId={k.id}/></div>{editing&&data.user.role==='ADMIN'&&<Modal className="panel record-editor" label="ویرایش شاخص" onClose={()=>setEditing(false)}><ManualKpiForm data={data} id={k.id} refresh={refresh} close={()=>setEditing(false)}/></Modal>}</>;}
+function KPIList({data,id,reportId,refresh}:{data:Data;id?:string;reportId?:string;refresh:()=>Promise<void>}){const availability=useAvailability();const [editing,setEditing]=useState(false);const [creating,setCreating]=useState(false);const [search,setSearch]=useState(''),[status,setStatus]=useState(''),[scope,setScope]=useState(''),filter=useOrganizationFilters(data,'kpis');const sort=useTableSort();const columnLabels=['کد','عنوان شاخص','سطح ارزیابی','سمت یا دپارتمان مرتبط','تناوب','آمادگی داده','مقدار واقعی'];if(id){const k=data.kpis.find(x=>x.id===id),latest=(config.demoManagement||config.commercial)?latestKpiValue(data,id):undefined;if(!k)return <Empty title="شاخص پیدا نشد" text="شاخص موردنظر در دسترس نیست."/>;return <><div className="kpi-profile-page"><Heading title={k.name} description="شناسنامهٔ شاخص عملکرد" action={<><bdi className="code">{k.code}</bdi>{(config.demoManagement||config.commercial)&&data.user.role==='ADMIN'&&!k.archived_at&&<EditAction label="ویرایش شاخص" onClick={()=>setEditing(true)}/>}</>}/><div className="detail-grid"><section className="panel padded"><div className="panel-title"><h2>تعریف شاخص</h2><Badge value={k.readiness_status}/></div><p className="description">{k.description}</p><div className="formula"><small>فرمول</small><p>{k.formula_text??'ثبت نشده'}</p></div><div className="facts"><div><span>سطح ارزیابی</span><b>{kpiOrganization(data,k.id).label}</b></div><div><span>دپارتمان مرتبط</span><b>{kpiOrganization(data,k.id).units.map(u=>u.name).join('، ')||'تعیین نشده'}</b></div><div><span>سمت مرتبط</span><b>{kpiOrganization(data,k.id).roles.map(p=>p.title).join('، ')||'—'}</b></div><div><span>واحد سنجش</span><b>{k.unit??'—'}</b></div><div><span>تناوب</span><b>{k.frequency??'—'}</b></div><div><span>منبع داده</span><b>{k.data_source??'—'}</b></div></div></section>{latest?<section className="panel padded"><h2>آخرین مقدار ثبت‌شده</h2><p>{number.format(latest.value)} {k.unit}</p><Link to="/kpis">داشبورد شاخص‌ها</Link></section>:<Empty title="هنوز اندازه‌گیری ثبت نشده است" text="مقدار واقعی پس از ثبت اندازه‌گیری در این بخش نمایش داده می‌شود."/>}</div><Requirements data={data} kpiId={k.id}/></div>{editing&&data.user.role==='ADMIN'&&<Modal className="panel record-editor" label="ویرایش شاخص" onClose={()=>setEditing(false)}><ManualKpiForm data={data} id={k.id} refresh={refresh} close={()=>setEditing(false)}/></Modal>}</>;}
  const rows=data.kpis.filter(k=>{
  const organization=kpiOrganization(data,k.id);
  return (!search||(k.name+' '+k.code).includes(search))&&(!status||k.readiness_status===status)&&(!scope||organization.scope===scope)&&(!filter.kpiIds||filter.kpiIds.has(k.id));});const profiles=(values?:ReadonlyMap<string,number>)=><><div className="toolbar"><input className="search" aria-label="جست‌وجو در شاخص‌ها" placeholder="نام یا کد شاخص" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="سطح ارزیابی" value={scope} onChange={e=>setScope(e.target.value)}><option value="">همهٔ شاخص‌ها</option><option value="DEPARTMENT">شاخص‌های دپارتمان</option><option value="POSITION">شاخص‌های سمت سازمانی</option><option value="ORGANIZATION">سازمانی</option></select><select aria-label="وضعیت آمادگی" value={status} onChange={e=>setStatus(e.target.value)}><option value="">همهٔ وضعیت‌ها</option>{Object.entries(readiness).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select><OrganizationFilters data={data} filter={filter}/>{(config.demoManagement||config.commercial)&&data.user.role==='ADMIN'&&<button type="button" className="secondary" onClick={()=>setCreating(true)}>تعریف شاخص</button>}</div>{creating&&data.user.role==='ADMIN'&&<Modal className="panel record-editor" label="تعریف شاخص" onClose={()=>setCreating(false)}><ManualKpiForm data={data} refresh={refresh} close={()=>setCreating(false)}/></Modal>}<OrganizationFilterNote filter={filter} kpi/>{sort.mobilePicker(columnLabels)}<section className="panel table-wrap layout-table" tabIndex={0}><table><thead><tr>{columnLabels.map(sort.header)}</tr></thead><tbody>{sort.ordered(rows,(k,i)=>{
  const org=kpiOrganization(data,k.id);
  return [k.code,k.name,org.label,org.roles.map(role=>role.title).join('، ')||org.units.map(unit=>unit.name).join('، '),k.frequency,readiness[k.readiness_status]??k.readiness_status,values?.get(k.id)][i];
- }).map(k=>{const latest=values?.get(k.id);return <tr key={k.id} className="clickable-table-row" onClick={event=>openTableRow(event,'/kpis/'+k.id)}><td data-label="کد"><bdi className="code">{k.code}</bdi></td><td data-label="عنوان شاخص"><Link to={'/kpis/'+k.id}>{k.name}</Link><small>{k.data_source}</small></td><td data-label="سطح ارزیابی"><span className="badge neutral">{kpiOrganization(data,k.id).label}</span></td><td data-label="سمت یا دپارتمان مرتبط">{kpiOrganization(data,k.id).roles.map(p=><div key={p.id}>{p.title}<small>{data.units.find(u=>u.id===p.org_unit_id)?.name}</small></div>)}{!kpiOrganization(data,k.id).roles.length&&(kpiOrganization(data,k.id).units.map(u=>u.name).join("، ")||"تعیین نشده")}</td><td data-label="تناوب">{k.frequency}</td><td data-label="آمادگی داده"><Badge value={k.readiness_status}/></td><td data-label="مقدار واقعی" className="muted">{latest===undefined?"ثبت نشده":number.format(latest)+" "+(k.unit??"")}</td></tr>;})}</tbody></table>{!rows.length&&<p className="empty-inline">شاخصی با این مشخصات پیدا نشد.</p>}</section></>;return (config.demoManagement||config.commercial)?<KpiMonitoring refresh={refresh} reportId={reportId} key={data.organization.id+":"+data.user.role} data={data} profiles={profiles} legacyReferences={moduleAvailable(config.commercial ? data.moduleAvailability ?? {} : config.moduleAvailability, 'okr') && mayViewOkr(data)
+ }).map(k=>{const latest=values?.get(k.id);return <tr key={k.id} className="clickable-table-row" onClick={event=>openTableRow(event,'/kpis/'+k.id)}><td data-label="کد"><bdi className="code">{k.code}</bdi></td><td data-label="عنوان شاخص"><Link to={'/kpis/'+k.id}>{k.name}</Link><small>{k.data_source}</small></td><td data-label="سطح ارزیابی"><span className="badge neutral">{kpiOrganization(data,k.id).label}</span></td><td data-label="سمت یا دپارتمان مرتبط">{kpiOrganization(data,k.id).roles.map(p=><div key={p.id}>{p.title}<small>{data.units.find(u=>u.id===p.org_unit_id)?.name}</small></div>)}{!kpiOrganization(data,k.id).roles.length&&(kpiOrganization(data,k.id).units.map(u=>u.name).join("، ")||"تعیین نشده")}</td><td data-label="تناوب">{k.frequency}</td><td data-label="آمادگی داده"><Badge value={k.readiness_status}/></td><td data-label="مقدار واقعی" className="muted">{latest===undefined?"ثبت نشده":number.format(latest)+" "+(k.unit??"")}</td></tr>;})}</tbody></table>{!rows.length&&<p className="empty-inline">شاخصی با این مشخصات پیدا نشد.</p>}</section></>;return (config.demoManagement||config.commercial)?<KpiMonitoring refresh={refresh} reportId={reportId} key={data.organization.id+":"+data.user.role} data={data} profiles={profiles} legacyReferences={availability.canView('okr')
    ? activeKpiTargets(loadPortfolio(data)) : new Map()}/>:<><Heading title="شاخص‌های ارزیابی عملکرد"/>{profiles()}</>;}
 function SettingsPage({data,refresh}:{data:Data;refresh:()=>Promise<void>}){const [error,setError]=useState(''),[success,setSuccess]=useState(''),[pending,setPending]=useState(false),[image,setImage]=useState<string|null|undefined>(undefined),[encoding,setEncoding]=useState(false);const org=data.organization;const [section,setSection]=useState('identity');
  async function imageChange(file:File|undefined){if(!file)return;setError('');if(file.size>1048576||!['image/png','image/jpeg','image/webp'].includes(file.type)){setError('فایل PNG، JPEG یا WebP با حجم کمتر از ۱ مگابایت انتخاب کنید.');return;}setEncoding(true);try{const bitmap=await createImageBitmap(file);if(bitmap.width*bitmap.height>4e6){bitmap.close();throw Error('ابعاد تصویر بیش از حد مجاز است.');}const canvas=document.createElement('canvas'),ratio=Math.min(512/bitmap.width,512/bitmap.height,1);canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();setImage(canvas.toDataURL('image/webp',.9));}catch(e){setError(errorMessage(e));}finally{setEncoding(false);}}
@@ -85,13 +89,24 @@ useEffect(()=>{
  window.addEventListener('hashchange',sync);
  return()=>window.removeEventListener('hashchange',sync);
 },[]);
-const[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[path,setPath]=useState(currentPath); useEffect(()=>{
+const[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[destination,setDestination]=useState(()=>currentPath()+(routeQuery().size?'?'+routeQuery():''));
+ const [routePath]=destination.split('?',2);
+ const [policyStatus,setPolicyStatus]=useState<PolicyStatus>('loading');
+ const [refreshing,setRefreshing]=useState(false);
+ const availability=createAvailability(config,data,{okr:data?mayViewOkr(data):false,reports:data?mayViewReports(data):false},
+   config.commercial?policyStatus:data?'ready':'loading',refreshing);
+ const decision=decideRoute(destination,availability,data);
+ const denied=config.commercial&&data&&decision!=='allowed';
+ const path=denied?'/dashboard':routePath;
+ useEffect(()=>{
+  if(denied)go('/dashboard',true);
+ },[destination,denied]); useEffect(()=>{
  if(!data)return;
  const record=()=>{
   const current=currentPath(),query=routeQuery();
   const param=current==='/organization/chart'&&query.has('node')?query.toString():
    (current==='/kpis'||current==='/okr')&&query.has('tab')?'tab='+encodeURIComponent(query.get('tab')!):'';
-  rememberVisit(data,current+(param?'?'+param:''));
+  rememberVisit(data,current+(param?'?'+param:''),availability);
  };
  record();
  window.addEventListener('popstate',record);
@@ -99,22 +114,31 @@ const[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[pat
  return()=>{window.removeEventListener('popstate',record);window.removeEventListener('hashchange',record);};
  },[data,path]);
  const refreshSequence = useRef(0);
+ const confirmedPolicy = useRef<{org:string;generation:bigint}|null>(null);
  const commercialPrincipal = useRef<string | undefined>(undefined);
  async function refreshAccount(){
   const sequence = ++refreshSequence.current;
+  if(config.commercial)setRefreshing(true);
   try {
    const result = await loadData();
    if (!config.commercial || sequence === refreshSequence.current) {
-    if(config.commercial)commercialPrincipal.current=result.user.email.toLowerCase();
+    if(config.commercial){
+     const generation=BigInt(result.policyGeneration!);
+     const previous=confirmedPolicy.current;
+     if(previous?.org===result.organization.id&&generation<previous.generation)throw Error('اطلاعات دسترسی به‌روز نیست.');
+     confirmedPolicy.current={org:result.organization.id,generation};
+     commercialPrincipal.current=result.user.email.toLowerCase();
+     setPolicyStatus(Object.keys(result.moduleAvailability??{}).length?'ready':'restricted');
+    }
     setData(result);setError('');
    }
    return result;
   } catch (issue) {
    if (config.commercial && sequence === refreshSequence.current) {
-    setData(null);setError(errorMessage(issue));
+    setData(null);setPolicyStatus('failed');setError(errorMessage(issue));
    }
    throw issue;
-  }
+  } finally {if(config.commercial&&sequence===refreshSequence.current)setRefreshing(false);}
  }
  async function refreshDemoGate() {
   const signedIn=await loadSignedInDemo();
@@ -143,11 +167,11 @@ const[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[pat
  }
  startLive();
  return()=>{cancelled=true;};
- },[]);useEffect(()=>{const update=()=>setPath(currentPath());window.addEventListener('popstate',update);window.addEventListener('hashchange',update);return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update);};},[]);
+ },[]);useEffect(()=>{const update=()=>setDestination(currentPath()+(routeQuery().size?'?'+routeQuery():''));window.addEventListener('popstate',update);window.addEventListener('hashchange',update);return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update);};},[]);
  useEffect(()=>{if(!authClient)return;const{data:{subscription}}=authClient.auth.onAuthStateChange((event,session)=>{if(['SIGNED_IN','SIGNED_OUT','USER_UPDATED','PASSWORD_RECOVERY'].includes(event)){
  if(config.commercial && (event==='SIGNED_OUT' || (commercialPrincipal.current &&
      commercialPrincipal.current!==session?.user.email?.toLowerCase()))){
-   ++refreshSequence.current;commercialPrincipal.current=undefined;setData(null);
+   ++refreshSequence.current;commercialPrincipal.current=undefined;setData(null);setRefreshing(false);setPolicyStatus('failed');
    if(event==='SIGNED_OUT')return;
  }
  setTimeout(()=>{void refresh().catch(e=>setError(errorMessage(e)));if(event==='PASSWORD_RECOVERY')go('/login');},0);}});return()=>subscription.unsubscribe();},[]);
@@ -173,9 +197,7 @@ const[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[pat
   document.addEventListener('visibilitychange',onVisible);
   return()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);};
  },[data]);
- if(config.commercial && !data)return <main className="startup"><section className="panel padded">
-  {error&&<p role="alert">{error}</p>}<Login refresh={refresh}/>
- </section></main>;
+ if(config.commercial && !data)return policyStatus==='loading'?<Skeleton/>:<CommercialLogin refresh={refresh} error={commercialPrincipal.current?error:''}/>;
  if(error&&!data&&!config.demoManagement)return <main className="startup"><section className="panel padded"><h1>دریافت اطلاعات انجام نشد</h1><p role="alert">{error}</p><button className="primary" onClick={()=>void refresh().catch(e=>setError(errorMessage(e)))}>تلاش دوباره</button></section></main>;if(config.demoManagement&&(!data||Boolean(recoveryToken)))return <DemoLoginPage onSignedIn={refreshDemoGate} recoveryToken={recoveryToken} onRecoveryClosed={()=>{setRecoveryToken('');void refreshDemoGate().catch(()=>setData(null));}}/>;if(!data)return <Skeleton/>;
  function toggleDemoMode() {
   void signOutDemoAdmin().then(()=>{
@@ -189,6 +211,9 @@ const[data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[pat
   (path.startsWith('/kpis/power-bi/') && !mayViewReports(data)) ||
   (path.startsWith('/processes/') && !data.nodes.some(node=>node.kind==='PROCESS'&&node.id===path.split('/')[2])) ||
   (/^\/kpis\/[^/]+$/.test(path) && !data.kpis.some(kpi=>kpi.id===path.split('/')[2]))
- ))content=<AccessDenied openDemo={openDemo}/>;else if(path==='/admin/access'&&config.demoManagement)content=admin?<DemoPositionAccess data={data}/>:<AccessDenied openDemo={openDemo}/>;else if(path==='/account'&&config.demoManagement)content=<Dashboard data={data}/>;else if(path==='/admin/users'&&config.demoManagement)content=admin?(config.accountLifecycle?<LifecycleAccounts data={data}/>:<DemoAccounts data={data}/>):<AccessDenied openDemo={openDemo}/>;else if(path==='/login'&&config.authEnabled)content=<Login refresh={refresh}/>;else if(path==='/dashboard')content=<Dashboard data={data}/>;else if(path==='/namasaz'&&config.demoManagement)content=admin?<Namasaz data={data} refresh={refresh}/>:<AccessDenied/>;else if(path==='/organization/chart')content=<Chart data={data} refresh={refresh}/>;else if(path==='/architecture')content=<ProcessWorkspace data={data} section="architecture" refresh={refresh}/>;else if(config.demoManagement&&governanceSection)content=<ProcessWorkspace data={data} section={governanceSection==='apqc'?'apqc':'catalog'} refresh={refresh}/>;else if(path==='/process-map')content=<ProcessWorkspace data={data} section="map" refresh={refresh}/>;else if(path==='/okr'||path.startsWith('/okr/'))content=config.demoManagement&&!data.okr?<><Heading title="دریافت اطلاعات OKR انجام نشد"/><button className="secondary" onClick={()=>void refresh()}>تلاش دوباره</button></>:<OkrWorkspace key={path+':'+data.organization.id+':'+data.user.role} data={data} objectiveId={path.split('/')[2]}/>;else if(path==='/processes')content=<ProcessWorkspace data={data} section="catalog" refresh={refresh}/>;else if(path.startsWith('/processes/'))content=<ProcessWorkspace data={data} section="catalog" detailId={path.split('/')[2]} refresh={refresh}/>;else if(path==='/kpis')content=<KPIList data={data} refresh={refresh}/>;else if(path.startsWith('/kpis/power-bi/')&&config.demoManagement)content=<KPIList key={path} refresh={refresh} data={data} reportId={path.split('/')[3]}/>;else if(path.startsWith('/kpis/'))content=<KPIList key={path} refresh={refresh} id={path.split('/')[2]} data={data}/>;else if(path==='/settings')content=admin?<SettingsPage data={data} refresh={refresh}/>:<AccessDenied openDemo={openDemo}/>;else if(path==='/admin')content=admin?<><Heading title="پنل مدیریت" description={config.demoManagement?"ویرایش‌های دمو فقط در همین مرورگر ذخیره می‌شوند.":"مدیریت اطلاعات سازمان، ساختار و شناسنامه‌ها"}/><div className="admin-grid">{config.demoManagement&&<Link to="/admin/users" className="panel admin-card"><ShieldCheck size={28}/><h2>مدیریت کاربران</h2><p>حساب‌های افراد چارت سازمانی</p><ArrowLeft size={17}/></Link>}{config.demoManagement&&<Link to="/admin/access" className="panel admin-card"><ShieldCheck size={28}/><h2>دسترسی سمت‌ها</h2><p>مجوز مشاهدهٔ بخش‌ها بر اساس سمت</p><ArrowLeft size={17}/></Link>}{[['/settings','تنظیمات سازمان','نام، لوگو و رنگ سازمان',SettingsIcon]].map(([to,title,desc,Icon])=>{const Component=Icon as typeof SettingsIcon;return <Link to={to as string} className="panel admin-card" key={to as string}><Component size={28}/><h2>{title as string}</h2><p>{desc as string}</p><ArrowLeft size={17}/></Link>;})}</div></>:<AccessDenied openDemo={openDemo}/>;else if(path==='/documents')content=<><Heading title="مستندات" description="فایل‌ها و منابع مرتبط با فرآیندها"/><Documents data={data}/></>;else content=<><Heading title="صفحه پیدا نشد"/><Link to="/dashboard" className="primary">بازگشت به داشبورد</Link></>;
- return <PageContextProvider key={data.user.role+':'+data.user.email+':'+(data.user.personId??'')+':'+(data.policyGeneration??'')} data={data} path={path}><Shell data={data} path={path} onDemoMode={config.demoManagement?toggleDemoMode:undefined}><Suspense key={data.user.personId??data.user.role} fallback={<Skeleton/>}>{content}</Suspense></Shell>{!config.commercial&&<Namayar/>}{feedback}</PageContextProvider>;
+ ))content=<AccessDenied openDemo={openDemo}/>;else if(path==='/admin/access'&&config.demoManagement)content=admin?<DemoPositionAccess data={data}/>:<AccessDenied openDemo={openDemo}/>;else if(path==='/account'&&(config.demoManagement||config.commercial))content=<Dashboard data={data}/>;else if(path==='/admin/users'&&config.demoManagement)content=admin?(config.accountLifecycle?<LifecycleAccounts data={data}/>:<DemoAccounts data={data}/>):<AccessDenied openDemo={openDemo}/>;else if(path==='/login'&&config.authEnabled)content=<Login refresh={refresh}/>;else if(path==='/dashboard')content=<Dashboard data={data}/>;else if(path==='/namasaz'&&config.demoManagement)content=admin?<Namasaz data={data} refresh={refresh}/>:<AccessDenied/>;else if(path==='/organization/chart')content=<Chart data={data} refresh={refresh}/>;else if(path==='/architecture')content=<ProcessWorkspace data={data} section="architecture" refresh={refresh}/>;else if(config.demoManagement&&governanceSection)content=<ProcessWorkspace data={data} section={governanceSection==='apqc'?'apqc':'catalog'} refresh={refresh}/>;else if(path==='/process-map')content=<ProcessWorkspace data={data} section="map" refresh={refresh}/>;else if(path==='/okr'||path.startsWith('/okr/'))content=config.demoManagement&&!data.okr?<><Heading title="دریافت اطلاعات OKR انجام نشد"/><button className="secondary" onClick={()=>void refresh()}>تلاش دوباره</button></>:<OkrWorkspace key={path+':'+data.organization.id+':'+data.user.role} data={data} objectiveId={config.commercial&&path.startsWith('/okr/')?path.split('/').at(-1):path.split('/')[2]}/>;else if(path==='/processes')content=<ProcessWorkspace data={data} section="catalog" refresh={refresh}/>;else if(path.startsWith('/processes/'))content=<ProcessWorkspace data={data} section="catalog" detailId={path.split('/')[2]} refresh={refresh}/>;else if(path==='/kpis')content=<KPIList data={data} refresh={refresh}/>;else if(path.startsWith('/kpis/power-bi/')&&config.demoManagement)content=<KPIList key={path} refresh={refresh} data={data} reportId={path.split('/')[3]}/>;else if(path.startsWith('/kpis/'))content=<KPIList key={path} refresh={refresh} id={path.split('/')[2]} data={data}/>;else if(path==='/settings')content=admin?(config.commercial?
+ <section className="panel padded"><Heading title="تنظیمات سازمان"/><dl>
+ <dt>نام سازمان</dt><dd>{data.organization.name}</dd><dt>نام نمایشی سامانه</dt><dd>{data.organization.display_name}</dd>
+ </dl></section>:<SettingsPage data={data} refresh={refresh}/>):<AccessDenied openDemo={openDemo}/>;else if(path==='/admin')content=admin?<><Heading title="پنل مدیریت" description={config.commercial?undefined:config.demoManagement?"ویرایش‌های دمو فقط در همین مرورگر ذخیره می‌شوند.":"مدیریت اطلاعات سازمان، ساختار و شناسنامه‌ها"}/><div className="admin-grid">{config.demoManagement&&<Link to="/admin/users" className="panel admin-card"><ShieldCheck size={28}/><h2>مدیریت کاربران</h2><p>حساب‌های افراد چارت سازمانی</p><ArrowLeft size={17}/></Link>}{config.demoManagement&&<Link to="/admin/access" className="panel admin-card"><ShieldCheck size={28}/><h2>دسترسی سمت‌ها</h2><p>مجوز مشاهدهٔ بخش‌ها بر اساس سمت</p><ArrowLeft size={17}/></Link>}{config.commercial&&availability.canView('kpi')&&<Link to="/kpis?tab=profiles" className="panel admin-card"><ChartNoAxesCombined size={28}/><h2>مدیریت شاخص‌ها</h2><p>شناسنامه‌ها، هدف‌ها و مقادیر</p><ArrowLeft size={17}/></Link>}{[['/settings','تنظیمات سازمان',config.commercial?'مشاهدهٔ هویت سازمان':'نام، لوگو و رنگ سازمان',SettingsIcon]].map(([to,title,desc,Icon])=>{const Component=Icon as typeof SettingsIcon;return <Link to={to as string} className="panel admin-card" key={to as string}><Component size={28}/><h2>{title as string}</h2><p>{desc as string}</p><ArrowLeft size={17}/></Link>;})}</div></>:<AccessDenied openDemo={openDemo}/>;else if(path==='/documents')content=<><Heading title="مستندات" description="فایل‌ها و منابع مرتبط با فرآیندها"/><Documents data={data}/></>;else content=<><Heading title="صفحه پیدا نشد"/><Link to="/dashboard" className="primary">بازگشت به داشبورد</Link></>;
+ return <AvailabilityContext.Provider value={{availability,data}}><PageContextProvider key={data.user.role+':'+data.user.email+':'+(data.user.personId??'')+':'+(data.policyGeneration??'')} data={data} path={path}><Shell data={data} path={path} onDemoMode={config.demoManagement?toggleDemoMode:undefined}><Suspense key={data.user.personId??data.user.role} fallback={<Skeleton/>}>{content}</Suspense></Shell>{availability.canView('assistant.namayar')&&<Namayar/>}{(availability.mode==='legacy'||availability.canView('core.feedback'))&&feedback}{config.commercial&&availability.canView('core.tours')&&<GuidedTour commercial/>}</PageContextProvider></AvailabilityContext.Provider>;
 }

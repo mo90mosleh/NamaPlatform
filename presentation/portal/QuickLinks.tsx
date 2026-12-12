@@ -1,3 +1,4 @@
+import {useAvailability} from './AvailabilityContext';
 import {useDemoPreference} from './demo-preferences';
 import {useState, type FormEvent} from 'react';
 import {Link2, ChartNoAxesCombined, ClipboardList, Plus, Target, Search, Trash2} from 'lucide-react';
@@ -44,12 +45,13 @@ function loadShortcuts(key: string, defaults: Shortcut[]): Shortcut[] {
 }
 
 export function QuickLinks({data}: {data: Data}) {
-  const portfolio = loadPortfolio(data);
+  const availability=useAvailability(), commercial=availability.mode==='commercial';
+  const portfolio = availability.canView('okr') ? loadPortfolio(data) : null;
   const destinations: Record<Kind, Destination[]> = {
     url: [],
-    process: data.nodes.filter(node => node.kind === 'PROCESS'),
-    kpi: data.kpis,
-    objective: portfolio.objectives.map(goal => ({id: goal.id, name: goal.title})),
+    process: (!commercial||availability.canView('process')?data.nodes:[]).filter(node => node.kind === 'PROCESS'),
+    kpi: !commercial||availability.canView('kpi')?data.kpis:[],
+    objective: (portfolio?.objectives??[]).map(goal => ({id: goal.id, name: goal.title})),
     powerBi: availablePowerBiReports(data),
   };
   const owner = (data.user.personId || data.user.email).trim().toLowerCase() || (config.demoManagement ? 'demo-browser' : data.user.name);
@@ -57,17 +59,20 @@ export function QuickLinks({data}: {data: Data}) {
   const defaults = config.demoManagement
     ? kinds.flatMap(kind => destinations[kind][0] ? [{kind, id: destinations[kind][0].id}] : [])
     : [];
-  return <QuickLinkList key={key} storageKey={key} personId={data.user.personId} defaults={defaults} destinations={destinations}/>;
+  const enabledKinds=commercial?kinds.filter(kind=>destinations[kind].length>0):kinds;
+  if(!enabledKinds.length)return null;
+  return <QuickLinkList enabledKinds={enabledKinds} key={commercial?key+enabledKinds.join(','):key} storageKey={key}
+    personId={commercial?undefined:data.user.personId} defaults={defaults} destinations={destinations} commercial={commercial}/>;
 }
 
-function QuickLinkList({storageKey, personId, defaults, destinations}: {
-  storageKey: string; personId?: string; defaults: Shortcut[]; destinations: Record<Kind, Destination[]>;
+function QuickLinkList({storageKey, personId, defaults, destinations, enabledKinds, commercial}: {
+  storageKey: string; personId?: string; defaults: Shortcut[]; destinations: Record<Kind, Destination[]>; enabledKinds: Kind[]; commercial:boolean;
 }) {
   const [localLinks, setLinks] = useState(() => personId ? defaults : loadShortcuts(storageKey, defaults));
   const preference = useDemoPreference<Shortcut>(personId, 'quick-links', value=>parseShortcuts(value, defaults));
   const links = personId ? preference.value ?? defaults : localLinks;
   const [adding, setAdding] = useState(false);
-  const [kind, setKind] = useState<Kind>('process');
+  const [kind, setKind] = useState<Kind>(enabledKinds.includes('process')?'process':enabledKinds[0]);
   const [id, setId] = useState('');
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
@@ -121,7 +126,7 @@ function QuickLinkList({storageKey, personId, defaults, destinations}: {
     </header>
     {adding && <form id="quick-link-form" className="quick-link-form" onSubmit={add}>
       <label>نوع لینک<select value={kind} onChange={event => {setKind(event.target.value as Kind);setId('');setQuery('');setSearchOpen(false);}}>
-        {kinds.map(value => <option key={value} value={value}>{types[value].label}</option>)}
+        {enabledKinds.map(value => <option key={value} value={value}>{types[value].label}</option>)}
       </select></label>
       {kind==='url'?<label>نشانی URL<input dir="ltr" type="url" value={url} onChange={e=>setUrl(e.target.value)} required/></label>:
       <div className="quick-destination" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setSearchOpen(false);}}
@@ -139,8 +144,8 @@ function QuickLinkList({storageKey, personId, defaults, destinations}: {
       <button className="primary" disabled={preference.disabled || (kind==='url'?!url.trim()||!title.trim():!id)}>ذخیره لینک</button>
     </form>}
     {(error || preference.error) && <p className="alert error" role="alert">{error || preference.error}</p>}
-    {links.some(link=>link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id))
-      ? <ul className="quick-link-grid">{links.filter(link=>link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id)).map(link => {
+    {links.some(link=>enabledKinds.includes(link.kind)&&(link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id)))
+      ? <ul className="quick-link-grid">{links.filter(link=>enabledKinds.includes(link.kind)&&(link.kind==='url'||destinations[link.kind].some(item=>item.id===link.id))).map(link => {
       const type = types[link.kind];
       const Icon = type.icon;
       const item = destinations[link.kind].find(destination => destination.id === link.id);
@@ -156,7 +161,7 @@ function QuickLinkList({storageKey, personId, defaults, destinations}: {
         <button type="button" className="icon-button" aria-label={'حذف لینک ' + label}
           title="حذف لینک" disabled={preference.disabled} onClick={() => setRemove(link)}><Trash2 size={15}/></button>
       </li>;
-    })}</ul> : <p className="empty-inline">هنوز لینک سریعی اضافه نکرده‌اید.</p>}
+    })}</ul> : !commercial&&<p className="empty-inline">هنوز لینک سریعی اضافه نکرده‌اید.</p>}
     {remove&&<Modal className="quick-link-confirm panel" label="حذف لینک سریع" onClose={()=>setRemove(null)}>
       <h2>این لینک سریع حذف شود؟</h2>
       <div className="quick-link-confirm-actions"><button autoFocus type="button" className="secondary" onClick={()=>setRemove(null)}>انصراف</button>

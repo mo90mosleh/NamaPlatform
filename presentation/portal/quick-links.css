@@ -124,3 +124,23 @@
 .dashboard-goal-block .dashboard-goal > summary { padding-inline: 10px; }
 .dashboard-goal-block .dashboard-goal li { align-items: start; }
 .dashboard-goal-block .dashboard-goal li > span:first-child { min-inline-size: 0; }
+
+.dashboard-modules.dashboard-modules-adaptive {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--layout-gap);
+}
+.dashboard-modules-adaptive .dashboard-module {
+  align-items: flex-start;
+  padding: clamp(12px, 2vw, 22px);
+}
+.dashboard-modules-adaptive .dashboard-module small { color: var(--text-secondary); }
+.dashboard-kpi-summary { padding: clamp(12px, 2vw, 22px); }
+.dashboard-kpi-summary h2 { font-size: 15px; }
+.dashboard-kpi-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--layout-gap);
+  margin-block-end: 0;
+}
+.dashboard-kpi-summary dt { color: var(--text-secondary); }
+.dashboard-kpi-summary dd { margin: 0; font-size: 19px; font-weight: 700; }

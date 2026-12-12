@@ -1,3 +1,4 @@
+import {useAvailability} from './AvailabilityContext';
 import {FileText,LogOut} from 'lucide-react';
 import {AccountPasswordAction} from './AccountSecurity';
 import {config} from './api';
@@ -7,6 +8,7 @@ import {Link,errorMessage,go} from './ui';
 type Props={email:string;close:()=>void;onDemoMode?:(active:boolean)=>void};
 
 export function AccountMenuActions({email,close,onDemoMode}:Props){
+ const availability=useAvailability();
  async function logout(){
    close();
    if(onDemoMode){onDemoMode(false);return;}
@@ -15,7 +17,7 @@ export function AccountMenuActions({email,close,onDemoMode}:Props){
  }
  const label=<><LogOut size={17}/><span>خروج از حساب</span></>;
  return <div className="account-menu-actions">
-   <div onClick={close}><Link to="/documents" className="text-button"><FileText size={17}/><span>مستندات</span></Link></div>
+   {availability.canView('documents')&&<div onClick={close}><Link to="/documents" className="text-button"><FileText size={17}/><span>مستندات</span></Link></div>}
    <AccountPasswordAction/>
    {onDemoMode||(config.authEnabled&&email)?<button type="button" className="text-button" onClick={logout}>{label}</button>:
     !config.authEnabled&&config.mode==='private'?<form method="post" action="/logout"><button className="text-button">{label}</button></form>:null}

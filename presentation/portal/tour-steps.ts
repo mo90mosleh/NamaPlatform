@@ -95,3 +95,27 @@ export function tourSteps(path:string,admin=false):TourStep[]{
   .filter(([selector])=>admin||(!selector.includes('data-tour="edit-')&&!selector.includes('section-edit-action')))
   .map(([selector,title,text])=>({selector,title,text}));
 }
+
+const commercialCopy: Record<string, [string,string]> = {
+ '.dashboard-search':['جست‌وجو در نما','نام موردی را در فضاهای کاری در دسترس جست‌وجو کنید.'],
+ '.quick-links':['لینک‌های سریع','از مقصدهای موجود، لینک موردنیازتان را اضافه کنید.'],
+ '.flow-department-node':['دپارتمان‌ها و افراد','برای مرور ساختار روی نام واحد و برای اطلاعات همکار روی آواتار بزنید.'],
+ '[data-tour="chart-canvas"]':['ارتباط‌های سازمانی','برای مشاهدهٔ اطلاعات گره، کارت را انتخاب کنید. آواتار اطلاعات همکار را باز می‌کند.'],
+ '[data-section="profile"]>summary':['شناسنامهٔ فرآیند','هدف، شروع و پایان، ورودی‌ها و خروجی‌ها را در شناسنامه ببینید.'],
+ '.process-detail-sections':['اطلاعات فرآیند','بخش‌های شناسنامه و ارتباط‌های در دسترس را مرور کنید.'],
+ '.kpi-workspace':['بخش‌های شاخص‌ها','بین داشبورد و شناسنامه‌های شاخص جابه‌جا شوید.'],
+ '[data-tour="kpi-entry"]':['ثبت مقدار شاخص','برای ثبت مقدار واقعی در تاریخ اندازه‌گیری، فرم ثبت مقادیر را باز کنید.'],
+ '.facts':['تنظیمات سنجش','سطح ارزیابی، دپارتمان یا سمت، تناوب، واحد و منبع را ببینید. هدف دوره را در بخش هدف‌های شاخص مدیریت کنید.'],
+ '.okr-detail-tabs':['جزئیات هدف','نتایج کلیدی و تاریخچهٔ هدف را مرور کنید.'],
+ '.admin-grid':['بخش‌های مدیریت','کارت‌های مربوط به عملیات در دسترس را باز کنید.'],
+ '[data-tour="account-menu"]':['حساب کاربری','برای خروج از حساب، منوی حساب را باز کنید.'],
+ '[data-tour="mobile-menu"]':['ناوبری پایین','برای باز کردن فضاهای کاری در دسترس، از نوار پایین استفاده کنید.'],
+};
+
+export function commercialTourSteps(path:string,admin:boolean):TourStep[] {
+ return tourSteps(path,admin).filter(step=>step.selector!=='.namayar-launcher')
+  .map(step=>{
+   const copy=commercialCopy[step.selector];
+   return copy?{selector:step.selector,title:copy[0],text:copy[1]}:step;
+  });
+}
