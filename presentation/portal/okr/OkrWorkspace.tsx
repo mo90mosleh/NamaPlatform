@@ -42,7 +42,7 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const [portfolio,setPortfolio]=useState<OkrPortfolio>(()=>loadPortfolio(data));
  const linkedObjective=portfolio.objectives.find(goal=>goal.id===objectiveId);
  const [activeCycle,setActiveCycle]=useState(()=>linkedObjective?.cycleId??portfolio.cycles.find(c=>c.status==='ACTIVE')?.id??portfolio.cycles[0]?.id??'');
- const canEdit=data.user.role==='ADMIN';
+ const canEdit=!config.commercial&&data.user.role==='ADMIN';
  const [requestedTab,setTab]=useState<Tab>(okrTabFromUrl),[selectedPillars,setSelectedPillars]=useState<string[]>([]),[listView,setListView]=useState<'tree'|'table'>('tree');
  const [summaryDetail,setSummaryDetail]=useState<SummaryDetail|null>(null);
  const [expandedResults,setExpandedResults]=useState<Record<string,boolean>>({});

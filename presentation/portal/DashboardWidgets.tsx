@@ -64,7 +64,7 @@ function destinations(data:Data) {
   ...availablePowerBiReports(data).map(report=>({path:'/kpis/power-bi/'+report.id,name:report.name,type:'Power BI'})),
  ];
 }
-const historyKey=(data:Data)=>'nama-recent-v1:'+JSON.stringify([data.organization.id,data.user.email.toLowerCase()]);
+const historyKey=(data:Data)=>(data.policyGeneration!==undefined?'nama-commercial-recent:':'nama-recent-v1:')+JSON.stringify([data.organization.id,data.user.email.toLowerCase()]);
 function recent(data:Data):string[]{
  try {
   const saved:unknown=JSON.parse(localStorage.getItem(historyKey(data))??'[]');

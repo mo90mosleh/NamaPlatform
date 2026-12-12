@@ -33,7 +33,7 @@ export function KpiTargetEditor({kpis, targets, admin, initialKpi, onSave}: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!admin || !kpi || busy || needsEdit) return;
+    if (!admin || !kpi || kpi.archived_at || busy || needsEdit) return;
     const parsed = Number(normalizePersianDigits(value).replace('٫', '.'));
     if (!period || !value.trim() || !Number.isFinite(parsed)) {
       setStatus({text: 'تاریخ و مقدار معتبر وارد کنید.', error: true});
@@ -60,6 +60,7 @@ export function KpiTargetEditor({kpis, targets, admin, initialKpi, onSave}: {
         setDirection(kpis.find(row => row.id === id)?.preferred_direction === 'LOWER' ? 'LOWER' : 'HIGHER');
         setEditing(null); setDate(''); setValue(''); setStatus(undefined);
       }}>{kpis.map(row => <option value={row.id} key={row.id}>{row.name} ({row.code})</option>)}</select></label>
+      {kpi?.archived_at && <p className="kpi-form-note">شاخص بایگانی شده است.</p>}
       {kpi?.target_value != null && <p className="kpi-form-note">هدف پیش‌فرض شناسنامه: {number.format(kpi.target_value)} {kpi.unit}</p>}
       {admin && <>
         {!editing && <label>تاریخ دورهٔ هدف<input value={date} placeholder="۱۴۰۵/۰۸/۰۱" disabled={busy}
@@ -70,7 +71,7 @@ export function KpiTargetEditor({kpis, targets, admin, initialKpi, onSave}: {
         <label>جهت مطلوب<select value={direction} disabled={busy} onChange={event => setDirection(event.target.value === 'LOWER' ? 'LOWER' : 'HIGHER')}>
           <option value="HIGHER">{directionLabels.HIGHER}</option><option value="LOWER">{directionLabels.LOWER}</option>
         </select></label>
-        <div className="kpi-card-dialog-actions"><button className="primary" disabled={busy || !kpi || needsEdit}>ذخیرهٔ هدف</button>
+        <div className="kpi-card-dialog-actions"><button className="primary" disabled={busy || !kpi || Boolean(kpi.archived_at) || needsEdit}>ذخیرهٔ هدف</button>
           {editing && <button type="button" className="secondary" disabled={busy} onClick={() => {
             setEditing(null); setDate(''); setValue(''); setStatus(undefined);
           }}>هدف دورهٔ دیگر</button>}

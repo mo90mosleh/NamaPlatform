@@ -5,3 +5,4 @@ presentation/pages/
 .env.*
 presentation/test-results/
 presentation/playwright-report/
+presentation/commercial-pages/

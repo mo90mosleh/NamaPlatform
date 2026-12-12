@@ -53,7 +53,7 @@ export function QuickLinks({data}: {data: Data}) {
     powerBi: availablePowerBiReports(data),
   };
   const owner = (data.user.personId || data.user.email).trim().toLowerCase() || (config.demoManagement ? 'demo-browser' : data.user.name);
-  const key = 'nama-quick-links-v1:' + JSON.stringify([data.organization.id, owner]);
+  const key = (config.commercial ? 'nama-commercial-quick-links:' : 'nama-quick-links-v1:') + JSON.stringify([data.organization.id, owner]);
   const defaults = config.demoManagement
     ? kinds.flatMap(kind => destinations[kind][0] ? [{kind, id: destinations[kind][0].id}] : [])
     : [];

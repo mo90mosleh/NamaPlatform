@@ -1,3 +1,4 @@
+import {recordCommercialKpi} from './commercial-api';
 import {requireDemoAdmin} from './demo-auth';
 import {mayViewReports} from './demo-access';
 import {useDemoPreference} from './demo-preferences';
@@ -6,7 +7,7 @@ import {appendKpiTargetRevision, evaluateKpiAchievement, resolveKpiTarget, type 
 import {KpiTargetEditor} from './KpiTargetEditor';
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
 import {LayoutDashboard, ClipboardList, Plus, Save, Pencil, Trash2, Eraser} from 'lucide-react';
-import type {Data, KPI} from './types';
+import type {Data, KPI, KpiMeasurement} from './types';
 import {latestPerPeriod} from './kpi-periods';
 import {Modal} from './Modal';
 import {currentPath, go, number, routeQuery} from './ui';
@@ -18,8 +19,7 @@ import {config} from './api';
 type ChartKind = 'line' | 'bar' | 'pie';
 type Theme = 'ocean' | 'forest' | 'sunset';
 type Card = {id: string; kpiId: string; kind: ChartKind; theme?: Theme; labels?: boolean};
-type Revision = {value: number; note: string; actor: string; savedAt: string};
-type Measurement = {kpiId: string; date: string; revisions: Revision[]};
+type Measurement = KpiMeasurement;
 type Model = {cards: Card[]; measurements: Measurement[]; targets?: KpiTarget[]; reports: PowerBiReport[]; hiddenReportIds?: string[]; samplesInitialized: boolean; sampleVersion?: number};
 
 const empty: Model = {cards: [], measurements: [], reports: [], samplesInitialized: true};
@@ -38,7 +38,7 @@ const dates = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {year: 'numeric', mo
 const timestamps = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran'});
 const labelDate = (date: string) => dates.format(new Date(date + 'T12:00:00Z'));
 const current = (measurement: Measurement) => measurement.revisions[measurement.revisions.length - 1];
-export function storageKey(data: Data) { return 'nama-kpi-monitoring-v1:' + data.organization.id; }
+export function storageKey(data: Data) { return (config.commercial ? 'nama-commercial-kpi-ui:' : 'nama-kpi-monitoring-v1:') + data.organization.id; }
 
 // Synthetic operating history for the four dashboard examples.
 const sampleSeries = [
@@ -51,7 +51,7 @@ const sampleDates=['2026-05-15','2026-06-15','2026-07-15','2026-08-15','2026-09-
 const sampleVersion=6;
 
 export function initialModel(data:Data):Model {
- if(!config.demoManagement)return empty;
+ if(config.commercial||!config.demoManagement)return empty;
  const cards:Card[]=[],measurements:Measurement[]=[];
  for(const {code,kind,values} of sampleSeries){
   const kpi=data.kpis.find(item=>item.code===code);
@@ -118,8 +118,10 @@ export function availablePowerBiReports(data: Data) {
 }
 
 export function latestKpiMeasurement(data: Data, id: string) {
-  const latest = readMonitoring(storageKey(data), initialModel(data)).measurements.filter(row => row.kpiId === id)
-    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const measurements = config.commercial ? data.kpiMonitoring?.measurements ?? []
+    : readMonitoring(storageKey(data), initialModel(data)).measurements;
+  const latest = measurements.filter(row => row.kpiId === id)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.start ?? b.date).localeCompare(a.start ?? a.date))[0];
   return latest && {...current(latest),date:latest.date};
 }
 
@@ -206,12 +208,14 @@ function Chart({kpi, card, rows, targets, krReferences}: {
   </>;
 }
 
-export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
+export function KpiMonitoring({data, profiles, reportId, legacyReferences, refresh}: {
   data: Data; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode;
-  legacyReferences: ReadonlyMap<string, readonly number[]>;
+  legacyReferences: ReadonlyMap<string, readonly number[]>; refresh: () => Promise<void>;
 }) {
   const key = storageKey(data);
-  const [model, setModel] = useState(() => readMonitoring(key, initialModel(data)));
+  const [browserModel, setModel] = useState(() => readMonitoring(key, initialModel(data)));
+  const model = config.commercial ? {...browserModel, reports:[],
+    measurements:data.kpiMonitoring?.measurements ?? [], targets:data.kpiMonitoring?.targets ?? []} : browserModel;
   const preference = useDemoPreference<Card>(data.user.personId, 'kpi-cards', value =>
     Array.isArray(value) ? value.filter(card => card && typeof card.id === 'string'
       && typeof card.kpiId === 'string' && Object.hasOwn(charts, card.kind)) : model.cards);
@@ -235,12 +239,14 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
   const [entryDate, setEntryDate] = useState('');
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
+  const [savingActual, setSavingActual] = useState(false);
+  const [expectedActual, setExpectedActual] = useState(0);
   const [cardDraft, setCardDraft] = useState<Card | null>(null);
   const [message, setMessage] = useState<{text: string; error?: boolean} | null>(null);
   const admin = data.user.role === 'ADMIN';
   const allowedKpis = new Set(data.kpis.map(kpi=>kpi.id));
   const selected = data.kpis.find(kpi => kpi.id === entryKpi);
-  const existing = model.measurements.find(row => row.kpiId === entryKpi && row.date === entryDate);
+  const existing = model.measurements.find(row => row.kpiId === entryKpi && row.date === entryDate && (row.start ?? row.date) === row.date);
   const history = model.measurements.filter(row => row.kpiId === entryKpi).sort((a, b) => b.date.localeCompare(a.date));
   const dateError = Boolean(start && end && start > end);
   const dashboardMeasurements = model.measurements.filter(({date}) =>
@@ -258,7 +264,13 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
   }
 
   async function saveTarget(period: TargetPeriod, value: number, direction: TargetDirection, expectedRevisions: number) {
-    if (!admin || !allowedKpis.has(period.kpiId)) throw Error('ویرایش هدف این شاخص مجاز نیست.');
+    if (!admin || !data.kpis.some(kpi => kpi.id === period.kpiId && !kpi.archived_at)) throw Error('ویرایش هدف این شاخص مجاز نیست.');
+    if (config.commercial) {
+      await recordCommercialKpi({p_kpi:period.kpiId,p_kind:'target',p_start:period.start,p_end:period.end,
+        p_value:value,p_direction:direction,p_expected:expectedRevisions});
+      await refresh();
+      return;
+    }
     await requireDemoAdmin();
     const saved = readMonitoring(key, initialModel(data));
     const targets = appendKpiTargetRevision(saved.targets ?? [], period, {
@@ -294,10 +306,24 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
     }
   }
 
-  function saveMeasurement(event: FormEvent<HTMLFormElement>) {
+  async function saveMeasurement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!admin || !selected || !entryDate || !value.trim() || !Number.isFinite(Number(value))) return;
+    if (!admin || !selected || selected.archived_at || !entryDate || savingActual || !value.trim() || !Number.isFinite(Number(value))) return;
     const revision = {value: Number(value), note: note.trim(), actor: data.user.name || data.user.email, savedAt: new Date().toISOString()};
+    if (config.commercial) {
+      setSavingActual(true);
+      try {
+        await recordCommercialKpi({p_kpi:entryKpi,p_kind:'actual',p_start:entryDate,p_end:entryDate,
+          p_value:revision.value,p_note:revision.note,p_expected:expectedActual});
+        await refresh();
+        setExpectedActual(expectedActual + 1);
+        setValue(''); setNote('');
+        setMessage({text:'مقدار شاخص ذخیره شد.'});
+      } catch (error) {
+        setMessage({text:error instanceof Error ? error.message : 'ذخیره انجام نشد.',error:true});
+      } finally {setSavingActual(false);}
+      return;
+    }
     const saved = update(model => {
       const row = model.measurements.find(item => item.kpiId === entryKpi && item.date === entryDate);
       const measurements = row ? model.measurements.map(item => item === row ? {...row, revisions: [...row.revisions, revision]} : item)
@@ -305,6 +331,12 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
       return {...model, measurements};
     }, 'مقدار شاخص ذخیره شد.');
     if (saved) { setValue(''); setNote(''); }
+  }
+
+  function selectMeasurement(kpiId: string, date: string) {
+    setEntryKpi(kpiId); setEntryDate(date); setValue(''); setNote('');
+    const row = model.measurements.find(item => item.kpiId === kpiId && item.date === date && (item.start ?? date) === date);
+    setExpectedActual(row?.revisions.length ?? 0);
   }
 
   async function saveCards(next: Card[], success: string) {
@@ -353,19 +385,19 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
     </Modal>}
     {tab === 'profiles' && entryOpen && <>
       {admin && <form className="panel kpi-form" onSubmit={saveMeasurement}>
-        <label>شاخص{selectKpi(entryKpi, id => {setEntryKpi(id);setValue('');setNote('');})}</label>
+        <label>شاخص{selectKpi(entryKpi, id => selectMeasurement(id,entryDate))}</label>
         <JalaliDatePicker label="تاریخ اندازه‌گیری" value={entryDate}
-          onChange={date => {setEntryDate(date);setValue('');setNote('');}}/>
+          onChange={date => selectMeasurement(entryKpi,date)}/>
         <label>مقدار واقعی {selected?.unit && '(' + selected.unit + ')'}<input type="number" step="any" required value={value} onChange={event => setValue(event.target.value)}/></label>
         <label>توضیح اختیاری<input maxLength={300} value={note} onChange={event => setNote(event.target.value)}/></label>
         {existing && <p className="kpi-form-note">مقدار فعلی این تاریخ {number.format(current(existing).value)} است. مقدار جدید همراه با سابقهٔ اصلاح ذخیره می‌شود.</p>}
-        <button className="primary" disabled={!entryDate}><Save size={16}/>{existing ? 'ثبت اصلاح' : 'ثبت مقدار'}</button>
+        <button className="primary" disabled={!entryDate||savingActual||Boolean(selected?.archived_at)}><Save size={16}/>{existing ? 'ثبت اصلاح' : 'ثبت مقدار'}</button>
       </form>}
       {!admin && <><p className="empty-inline">ثبت و اصلاح مقدار در حالت مدیریت در دسترس است.</p><div className="kpi-form"><label>شاخص{selectKpi(entryKpi, setEntryKpi)}</label></div></>}
       {selected && <section className="panel kpi-monitor-card"><h2>سابقهٔ مقادیر</h2>
         {!history.length && <p className="empty-inline">هنوز مقداری برای این شاخص ثبت نشده است.</p>}
-        {history.map(row => <details key={row.date} className="kpi-chart-values">
-          <summary>{labelDate(row.date)} · {number.format(current(row).value)} {selected.unit}{performanceLabel(selected, row, model.targets ?? [])}</summary>
+        {history.map(row => <details key={row.date+':'+(row.start??row.date)} className="kpi-chart-values">
+          <summary>{row.start && row.start !== row.date && labelDate(row.start)+' تا '}{labelDate(row.date)} · {number.format(current(row).value)} {selected.unit}{performanceLabel(selected, row, model.targets ?? [])}</summary>
           <ul>{[...row.revisions].reverse().map((revision, index) => <li key={index}>
             {number.format(revision.value)} {selected.unit} · {revision.actor} · {timestamps.format(new Date(revision.savedAt))}
             {revision.note && ' · ' + revision.note}

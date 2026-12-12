@@ -3,6 +3,8 @@ begin;
 create schema nama_commercial;
 revoke all on schema nama_commercial from public, anon, authenticated;
 
+alter table public.kpis add column archived_at timestamptz;
+
 alter table public.kpi_measurements
   alter column recorded_by drop not null,
   add column auth_actor uuid references auth.users(id),
@@ -64,7 +66,7 @@ begin
   then raise exception 'Invalid KPI value or period' using errcode = '22023'; end if;
 
   -- Serialize interval checks and optimistic writes on the owning definition.
-  perform 1 from public.kpis where organization_id = p_org and id = p_kpi for update;
+  perform 1 from public.kpis where organization_id = p_org and id = p_kpi and archived_at is null for update;
   if not found then raise exception 'KPI unavailable' using errcode = '42501'; end if;
   if p_kind = 'target' then
     select id, revision into record_id, current_revision from nama_commercial.kpi_targets
@@ -81,7 +83,7 @@ begin
     current_revision := old_actual.revision;
   end if;
   if coalesce(current_revision,0) <> p_expected then
-    raise exception 'KPI revision conflict' using errcode = '40001';
+    raise exception 'KPI revision conflict' using errcode = 'PT409';
   end if;
   current_revision := p_expected + 1;
   if p_kind = 'target' then

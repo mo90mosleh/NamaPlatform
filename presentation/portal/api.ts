@@ -1,3 +1,4 @@
+import {commercialSnapshot} from './commercial-api';
 import {moduleAvailable} from '../modular-core/entitlements';
 import {accountRequest} from './account-lifecycle';
 import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
@@ -10,7 +11,7 @@ export const ORG='a0000000-0000-4000-8000-000000000001';
 export const config=window.__PORTAL_CONFIG__;
 /** Render the public read-only snapshot immediately while live data checks run separately. */
 export async function loadInitialSnapshot():Promise<Data|null>{
- if(config.mode!=='public'||!config.authEnabled||!config.snapshotPath)return null;
+ if(config.commercial||config.mode!=='public'||!config.authEnabled||!config.snapshotPath)return null;
  const r=await fetch(config.snapshotPath,{cache:'default',signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('نسخه ذخیره‌شده قابل دریافت نیست.');
  const d=normalize(await r.json());
@@ -50,6 +51,7 @@ export async function loadSignedInDemo(): Promise<Data | null> {
 }
 
 export async function loadData():Promise<Data>{
+ if(config.commercial)return normalize(await commercialSnapshot());
  if(config.demoManagement){const data=await loadSignedInDemo();if(!data)throw Error('ورود به حساب لازم است.');return data;}
  if(config.authEnabled){try{return normalize(await loadLivePages());}catch{if(!config.snapshotPath)throw Error('اتصال به اطلاعات زنده انجام نشد.');const r=await fetch(config.snapshotPath,{cache:'default',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('اطلاعات در دسترس نیست.');const d=normalize(await r.json());d.user={name:'مشاهده‌گر',email:'',role:'VIEWER'};d.dataSource='snapshot';d.syncWarning='اتصال به اطلاعات زنده برقرار نیست؛ نسخهٔ ذخیره‌شده نمایش داده می‌شود و ویرایش غیرفعال است.';return d;}}
  if(config.snapshotPath&&config.url&&config.publishableKey){
@@ -70,4 +72,4 @@ export async function loadData():Promise<Data>{
  if(!orgs.length)throw Error('اطلاعات سازمان در دسترس نیست.');return normalize({organization:orgs[0],units,nodes,kpis,links,documents,profiles,positions:[],persons:[],assignments:[],user:{name:'مشاهده‌گر',email:'',role:'VIEWER'}});
 }
 function normalize(data:Data):Data{for(const key of ['units','nodes','kpis','links','documents','profiles','positions','persons','assignments','kpiOrgLinks']as const)data[key]??=[];return data;}
-export async function mutate(path:string,method:string,value?:unknown){if(config.authEnabled)return mutatePages(path,method,value);if(config.demoManagement){await requireDemoAdmin();if(config.accountLifecycle&&method==='DELETE'&&path.startsWith('persons/'))await accountRequest('protect-person',{personId:path.split('/')[1]});return updateDemoData(await loadData(),path,method,value);}if(config.mode!=='private')throw Error('برای ثبت تغییرات وارد پنل مدیریت شوید.');const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:value===undefined?undefined:JSON.stringify(value)});let result;try{result=await r.json();}catch{throw Error('پاسخ سامانه قابل دریافت نیست. دوباره تلاش کنید.');}if(!r.ok)throw Error(result.error||'ذخیره انجام نشد.');return result;}
+export async function mutate(path:string,method:string,value?:unknown){if(config.commercial)throw Error('این عملیات در اتصال تجاری در دسترس نیست.');if(config.authEnabled)return mutatePages(path,method,value);if(config.demoManagement){await requireDemoAdmin();if(config.accountLifecycle&&method==='DELETE'&&path.startsWith('persons/'))await accountRequest('protect-person',{personId:path.split('/')[1]});return updateDemoData(await loadData(),path,method,value);}if(config.mode!=='private')throw Error('برای ثبت تغییرات وارد پنل مدیریت شوید.');const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:value===undefined?undefined:JSON.stringify(value)});let result;try{result=await r.json();}catch{throw Error('پاسخ سامانه قابل دریافت نیست. دوباره تلاش کنید.');}if(!r.ok)throw Error(result.error||'ذخیره انجام نشد.');return result;}

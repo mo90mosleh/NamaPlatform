@@ -6,6 +6,7 @@ import {portfolioIsValid, withoutProcessLinks, type OkrPortfolio} from './model'
 const empty: OkrPortfolio = {cycles: [], objectives: [], keyResults: [], checkins: []};
 
 export function loadPortfolio(data: Data): OkrPortfolio {
+  if (config.commercial) return data.okr?.portfolio ?? empty;
   if (!moduleAvailable(config.moduleAvailability, 'okr')) return empty;
   if (config.demoManagement) return data.okr?.portfolio ?? empty;
   try {

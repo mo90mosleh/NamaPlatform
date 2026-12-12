@@ -1,3 +1,5 @@
+import {config} from './api';
+import {saveCommercialKpi} from './commercial-api';
 import {useState,type FormEvent} from 'react';
 import {kpiProfileOperations} from './kpi-profile-operations';
 import {requireDemoAdmin} from './demo-auth';
@@ -8,16 +10,22 @@ export function ManualKpiForm({data,id,refresh,close}:{data:Data;id?:string;refr
   const {create, edit} = kpiProfileOperations(data);
   const operation = id ? edit : create;
   const initial = id ? edit.defaults?.(id) ?? {} : {};
+  const [expected] = useState(() => data.kpis.find(kpi => kpi.id === id)?.updated_at);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function save(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if(busy)return;
     const values=Object.fromEntries(Array.from(new FormData(event.currentTarget),([k,v])=>[k,String(v).trim()]));
     setBusy(true);
     try {
-      await requireDemoAdmin();
+      if(!config.commercial)await requireDemoAdmin();
       for(const field of operation.fields) if(field.name!=='record'&&!field.optional&&!values[field.name]) throw Error('لطفاً '+field.label+' را وارد کنید.');
-      const change=operation.prepare({...values,record:id ?? ''});
-      localStorage.setItem(change.key,JSON.stringify(change.next));
+      if (config.commercial) {
+        await saveCommercialKpi(values, id, expected);
+      } else {
+        const change=operation.prepare({...values,record:id ?? ''});
+        localStorage.setItem(change.key,JSON.stringify(change.next));
+      }
       await refresh();
       close();
     } catch(e) {setError(errorMessage(e));} finally {setBusy(false);}
