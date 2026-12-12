@@ -14,7 +14,12 @@ insert into public.process_kpis(organization_id,process_id,kpi_id)
 -- Minimal versions of legacy surfaces to verify the cutover removes their grants.
 create table public.nama_demo_okr(id integer primary key,portfolio jsonb,initial_portfolio jsonb);
 insert into public.nama_demo_okr values (1,
- '{"cycles":[],"objectives":[{"id":"historical","processIds":["f0000000-0000-4000-8000-000000000001"]}],"keyResults":[{"id":"kr","target":90,"kpiId":"d0000000-0000-4000-8000-000000000001"}],"checkins":[{"id":"original"}]}',
+ '{
+   "cycles":[{"id":"fixture-cycle","title":"Fixture cycle","status":"ACTIVE","startDate":"2026-03-01","endDate":"2026-06-30"}],
+   "objectives":[{"id":"historical","code":"O1","title":"Historical objective","description":"","cycleId":"fixture-cycle","parentId":null,"level":"COMPANY","ownerUnitId":null,"pillar":"Operations","confidence":"ON_TRACK","processIds":["f0000000-0000-4000-8000-000000000001"]}],
+   "keyResults":[{"id":"kr","objectiveId":"historical","title":"Historical result","baseline":60,"current":75,"target":90,"unit":"%","weight":1,"kpiId":"d0000000-0000-4000-8000-000000000001"}],
+   "checkins":[{"id":"original","keyResultId":"kr","objectiveId":"historical","previous":60,"value":75,"confidence":"ON_TRACK","note":"Fixture","createdAt":"2026-04-15T12:00:00Z"}]
+ }',
  '{"cycles":[],"objectives":[],"keyResults":[],"checkins":[]}');
 create function public.nama_demo_authenticated_snapshot() returns jsonb
 language sql stable security definer set search_path='' as $$

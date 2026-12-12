@@ -1082,3 +1082,40 @@ test('a KPI viewer can inspect target history without a target writer', async ({
   await expect(target.getByRole('heading', {name:'سابقهٔ هدف‌ها'})).toBeVisible();
   await expect(target.getByRole('button', {name:'ذخیرهٔ هدف'})).toHaveCount(0);
 });
+
+test('full-feature Phase 4 visual acceptance', async ({page,context}, info) => {
+  const anonymous = await context.newPage();
+  await anonymous.route('https://**/*',route=>route.abort());
+  await anonymous.setViewportSize({width:1440,height:900});
+  await anonymous.goto('/');
+  await expect(anonymous.locator('.demo-login-form')).toBeVisible();
+  await expect(anonymous.locator('.dashboard-slide-controls button[aria-pressed]')).toHaveCount(4);
+  await capture(anonymous,info,'full-login-1440x900');
+  await anonymous.close();
+
+  await page.setViewportSize({width:1440,height:900});
+  await mountDemo(page);
+  await page.goto('/#/dashboard');
+  const sidebar = page.getByRole('navigation',{name:'منوی اصلی'});
+  await expect(sidebar.getByRole('link')).toHaveCount(5);
+  await expect(page.locator('.dashboard-my-goals')).toBeVisible();
+  await capture(page,info,'full-dashboard-navigation-1440x900');
+  await page.goto('/#/organization/chart');
+  await expect(page.locator('.organization-flow-node').first()).toBeVisible();
+  await capture(page,info,'full-chart-1440x900');
+  await page.goto('/#/kpis');
+  await expect(page.locator('.kpi-plot').first()).toBeVisible();
+  await capture(page,info,'full-kpi-1440x900');
+  await page.goto('/#/admin');
+  await expect(page.getByRole('link',{name:/مدیریت کاربران/})).toBeVisible();
+  await capture(page,info,'full-administration-1440x900');
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#/dashboard');
+  const mobile = page.getByRole('navigation',{name:'ناوبری پایین صفحه'});
+  await expect(mobile.getByRole('link')).toHaveCount(5);
+  await expectNoHorizontalOverflow(page);
+  await capture(page,info,'full-mobile-dashboard-navigation-390x844');
+  await page.getByRole('button',{name:'حساب و بخش‌های بیشتر'}).click();
+  await expect(page.getByRole('dialog',{name:'حساب و بخش‌های بیشتر'})).toBeVisible();
+  await capture(page,info,'full-mobile-menu-390x844');
+});

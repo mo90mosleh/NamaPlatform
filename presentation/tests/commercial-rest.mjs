@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHmac} from 'node:crypto';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {resolve, sep} from 'node:path';
 import {chromium, expect} from '@playwright/test';
 import {compileEntitlementPublication} from '../server/entitlement-publication.ts';
@@ -34,6 +34,12 @@ function request(path, who, args) {
     body:args===undefined?undefined:JSON.stringify(args)});
 }
 const snapshot = who => request('/rpc/nama_commercial_snapshot',who,{});
+async function assertPublicModules(expected) {
+  const response = await request('/rpc/nama_commercial_public_modules');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await response.json(),expected);
+}
 function sql(input) {
   const result = spawnSync('docker',['exec','-i',container,'psql','-q','-v','ON_ERROR_STOP=1','-U','postgres'],{input,encoding:'utf8'});
   assert.equal(result.status,0,result.stderr);
@@ -57,11 +63,14 @@ async function data(who) {
 }
 
 assert.equal((await snapshot()).status,401);
+await assertPublicModules([]);
 assert.equal((await snapshot(outsider)).status,403);
 assert.equal((await data(admin)).kpiMonitoring,null);
 await publish({...e4uProfile, enabledModules:['okr']});
+await assertPublicModules([]);
 assert.equal((await data(admin)).kpiMonitoring,null);
 await publish(e4uProfile);
+await assertPublicModules(['org_chart','kpi']);
 let payload = await data(admin);
 assert.equal(payload.nodes.length,0);
 assert.equal(payload.links.length,0);
@@ -209,6 +218,225 @@ try {
   await expect(dialog.getByLabel('مقدار هدف')).toHaveValue('180');
   await publish(e4uProfile);
   assert.equal((await data(viewer)).kpiMonitoring.targets.length,2);
+  const evidence = process.env.NAMA_PHASE4_EVIDENCE;
+  {
+    if(evidence)await mkdir(evidence,{recursive:true});
+    const save = async (page,name) => {
+      const {width,height}=page.viewportSize();
+      assert.equal(await page.evaluate(()=>document.documentElement.dir),'rtl');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+2),'RTL width overflow on '+name);
+      if(evidence)await page.screenshot({path:resolve(evidence,name+'-'+width+'x'+height+'.png'),animations:'disabled',scale:'css'});
+    };
+    const prepare = async (page,path,selector) => {
+      await page.goto(url+'/#'+path);
+      await expect(page.locator(selector).first(),path+' should render '+selector).toBeVisible();
+    };
+    const pageErrors=[];
+    editor.on('pageerror',error=>pageErrors.push(error.message));
+    const requests=[];
+    editor.on('request',req=>{
+      const {pathname}=new URL(req.url());
+      if(pathname.startsWith('/rest/v1/'))requests.push(pathname);
+    });
+    const signedOut=await browser.newPage({viewport:{width:1440,height:900}});
+    await prepare(signedOut,'/login','.commercial-login');
+    await expect(signedOut.locator('.dashboard-slide-controls button[aria-pressed]')).toHaveCount(2);
+    await expect(signedOut.getByRole('button',{name:'OKR',exact:true})).toHaveCount(0);
+    await save(signedOut,'e4u-login');
+    await signedOut.close();
+
+    await editor.setViewportSize({width:1440,height:900});
+    await prepare(editor,'/dashboard','.dashboard-modules-adaptive');
+    const main=editor.getByRole('navigation',{name:'منوی اصلی'});
+    const home=editor.getByRole('region',{name:'فضاهای کاری'});
+    await expect(main.getByRole('link')).toHaveCount(3);
+    await expect(home.getByRole('link')).toHaveCount(2);
+    await expect(main.getByRole('link',{name:/OKR|فرآیند/})).toHaveCount(0);
+    await expect(editor.getByRole('link',{name:'نماساز'})).toHaveCount(0);
+    await expect(editor.getByRole('button',{name:/نمایار/})).toHaveCount(0);
+    await expect(editor.locator('.dashboard-my-goals')).toHaveCount(0);
+    await expect(editor.getByRole('region',{name:'خلاصهٔ عملکرد'})).toContainText('هدف‌های محقق‌شده');
+    await expect(editor.getByRole('region',{name:'خلاصهٔ عملکرد'})).toContainText('شاخص‌های دپارتمان');
+    await expect(editor.getByRole('region',{name:'خلاصهٔ عملکرد'})).toContainText('شاخص‌های سمت');
+    await save(editor,'e4u-dashboard-navigation');
+
+    await editor.getByRole('searchbox',{name:'جست‌وجو در نما'}).fill('فرآیند');
+    await expect(editor.locator('.dashboard-search-results').getByRole('link')).toHaveCount(0);
+    await editor.getByRole('searchbox',{name:'جست‌وجو در نما'}).fill('Browser KPI');
+    await expect(editor.getByRole('link',{name:/Browser KPI/})).toBeVisible();
+    await editor.getByRole('button',{name:'راهنمای این صفحه'}).click();
+    await expect(editor.getByRole('dialog')).toBeVisible();
+    await expect(editor.getByRole('dialog')).not.toContainText(/Power BI|فرآیند|نمایار|OKR/);
+    await editor.getByRole('button',{name:'بستن راهنمای صفحه'}).click();
+
+    await prepare(editor,'/organization/chart','.organization-flow-node');
+    await save(editor,'e4u-chart');
+    await editor.getByRole('button',{name:/انتخاب سمت Manager/}).click();
+    const position=editor.getByRole('dialog',{name:'اطلاعات گره انتخاب‌شده'});
+    await expect(position.getByRole('link',{name:/Browser KPI/})).toBeVisible();
+    await expect(position).not.toContainText(/فرآیندها|OKR/);
+    await save(editor,'e4u-position-indicators');
+    await position.getByRole('link',{name:/Browser KPI/}).click();
+    await expect(editor.locator('.kpi-profile-page')).toBeVisible();
+
+    await prepare(editor,'/kpis','.kpi-workspace');
+    await expect(editor.getByRole('button',{name:'PowerBI'})).toHaveCount(0);
+    await editor.getByRole('button',{name:'افزودن کارت'}).click();
+    await editor.getByRole('dialog',{name:'افزودن کارت'}).getByRole('combobox',{name:'شاخص',exact:true}).selectOption(browserKpi);
+    await editor.getByRole('button',{name:'ذخیرهٔ کارت'}).click();
+    await expect(editor.locator('.kpi-plot')).toBeVisible();
+    await save(editor,'e4u-kpi-dashboard');
+    await prepare(editor,'/kpis?tab=profiles','.table-wrap');
+    await save(editor,'e4u-kpi-inventory');
+    await editor.getByRole('button',{name:'ثبت مقادیر'}).click();
+    await editor.locator('form.kpi-form').getByRole('combobox',{name:'شاخص',exact:true}).selectOption(browserKpi);
+    await save(editor,'e4u-kpi-actual');
+    await editor.getByRole('button',{name:'هدف‌های شاخص'}).click();
+    await expect(dialog.locator('summary').first()).toContainText('۱۲۰');
+    await save(editor,'e4u-kpi-target');
+    await editor.keyboard.press('Escape');
+    await prepare(editor,'/admin','.admin-grid');
+    await expect(editor.getByRole('link',{name:/مدیریت شاخص‌ها/})).toBeVisible();
+    await expect(editor.getByRole('link',{name:/مدیریت کاربران|دسترسی سمت‌ها/})).toHaveCount(0);
+    await save(editor,'e4u-administration');
+    await prepare(reader,'/admin','.dashboard-page');
+    await expect(reader).toHaveURL(/#\/dashboard$/);
+
+    for (const [width,height] of [[320,568],[390,844],[760,900],[820,1180],[1024,600],[1366,768],[1500,1000],[2560,1080]]) {
+      await editor.setViewportSize({width,height});
+      await prepare(editor,'/dashboard','.dashboard-modules-adaptive');
+      await expect(home.getByRole('link')).toHaveCount(2);
+      assert.ok(await editor.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+2),width+' viewport overflow');
+      if(width<=760){
+        const bottom=editor.getByRole('navigation',{name:'ناوبری پایین صفحه'});
+        await expect(bottom.getByRole('link')).toHaveCount(3);
+        assert.equal(await bottom.evaluate(node=>getComputedStyle(node).gridTemplateColumns.split(' ').length),3);
+      }
+    }
+    await editor.setViewportSize({width:390,height:844});
+    await expect(editor.getByRole('link',{name:'نما، داشبورد'})).toBeVisible();
+    await expect(editor.locator('.topbar .company-logo')).toHaveCount(0);
+    const feedbackActions=editor.locator('.feedback-launcher-group');
+    await expect(feedbackActions).toHaveCSS('position','static');
+    assert.ok(await editor.getByRole('button',{name:'افزودن لینک'}).evaluate(node=>{
+      const feedback=document.querySelector('.feedback-launcher-group')?.getBoundingClientRect();
+      return feedback&&node.getBoundingClientRect().bottom<=feedback.top;
+    }));
+    await save(editor,'e4u-mobile-dashboard-navigation');
+    await editor.getByRole('button',{name:'حساب و بخش‌های بیشتر'}).click();
+    await expect(editor.getByRole('dialog',{name:'حساب و بخش‌های بیشتر'})).toBeVisible();
+    await expect(editor.getByRole('link',{name:'مستندات',exact:true})).toHaveCount(0);
+    await save(editor,'e4u-mobile-menu');
+    await editor.keyboard.press('Escape');
+
+    await editor.setViewportSize({width:1440,height:900});
+    await editor.evaluate(()=>{
+      window.__PORTAL_CONFIG__.moduleAvailability={process:true,okr:true};
+      localStorage.setItem('moduleAvailability','{"process":true,"okr":true}');
+    });
+    for (const path of ['/processes/unknown','/okr/objective/unknown','/documents','/kpis?tab=power-bi','/admin/users','/kpis/missing']) {
+      await prepare(editor,path,'.dashboard-page');
+      await expect(editor).toHaveURL(/#\/dashboard$/);
+    }
+    await editor.goto(url+'/?bookmark=e4u#/processes/unknown');
+    await expect(editor).toHaveURL(/#\/dashboard$/);
+    assert.deepEqual([...new Set(requests)],['/rest/v1/rpc/nama_commercial_snapshot']);
+    await prepare(editor,'/organization/chart','.organization-flow-node');
+    await editor.getByRole('navigation',{name:'منوی اصلی'}).getByRole('link',{name:'شاخص‌های عملکرد'}).click();
+    await editor.goBack();
+    await expect(editor.locator('.organization-flow-node').first()).toBeVisible();
+    await editor.goForward();
+    await expect(editor.locator('.kpi-workspace')).toBeVisible();
+
+    const chartOnly={...kpiOnly,entitledModules:['org_chart'],enabledModules:['org_chart']};
+    // Disable the workspace while it is active and exercise the real on-focus refresh.
+    await publish(chartOnly);
+    await editor.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await expect(editor.locator('.dashboard-page')).toBeVisible();
+    await expect(editor.locator('.kpi-workspace')).toHaveCount(0);
+    await expect(home.getByRole('link')).toHaveCount(1);
+    await save(editor,'chart-only-dashboard');
+    await prepare(editor,'/organization/chart','.organization-flow-node');
+    await editor.getByRole('button',{name:/انتخاب سمت Manager/}).click();
+    await expect(position).toBeVisible();
+    await expect(position.locator('.chart-related')).toHaveCount(0);
+    await save(editor,'chart-only-position');
+
+    for (const [name,id,path,selector] of [
+      ['kpi-only','kpi','/kpis','.kpi-workspace'], ['process-only','process','/architecture','.process-workspace'],
+      ['okr-only','okr','/okr','.okr-workspace'], ['core-only',null,'/dashboard','.dashboard-page'],
+    ]) {
+      await publish({...kpiOnly,entitledModules:id?[id]:[],enabledModules:id?[id]:[]});
+      await editor.goto(url+'/#/dashboard');
+      await editor.reload();
+      await expect(home.getByRole('link')).toHaveCount(id?1:0);
+      if(name==='core-only')await expect(editor.locator('.dashboard-modules')).toHaveCount(0);
+      await save(editor,name+'-dashboard');
+      if(id){
+        await prepare(editor,path,selector);
+        if(id==='process'){
+          await prepare(editor,'/processes/f0000000-0000-4000-8000-000000000001','.process-detail-header');
+          await expect(editor.locator('[data-section="kpis"]')).toHaveCount(0);
+          await expect(editor.getByRole('button',{name:'ویرایش شناسنامه'})).toHaveCount(0);
+        }
+        if(id==='okr'){
+          const portfolio=(await data(admin)).okr.portfolio;
+          assert.equal(portfolio.objectives[0].title,'Historical objective');
+          assert.equal(portfolio.keyResults[0].kpiId,null);
+          await prepare(editor,'/okr/objective/historical','.okr-detail');
+          await expect(editor.getByRole('heading',{name:'Historical objective'})).toBeVisible();
+          await expect(editor.getByText('Historical result',{exact:true})).toBeVisible();
+          await expect(editor.getByRole('tab',{name:'ارتباطات'})).toHaveCount(0);
+        }
+        await save(editor,name+'-workspace');
+      }
+    }
+    await assertPublicModules([]);
+    await publish(fullFeatureProfile);
+    await editor.reload();
+    await expect(home.getByRole('link')).toHaveCount(4);
+    await expect(main.getByRole('link')).toHaveCount(5);
+    await expect(editor.getByRole('link',{name:'نماساز'})).toHaveCount(0);
+    await expect(editor.getByRole('button',{name:/نمایار/})).toHaveCount(0);
+
+    await publish({...e4uProfile,enabledModules:['okr']});
+    await editor.reload();
+    await prepare(editor,'/kpis','.dashboard-page');
+    await expect(editor.locator('.dashboard-modules')).toHaveCount(0);
+    await expect(editor.getByRole('status')).toContainText('اطلاعات دسترسی در دسترس نیست');
+    await publish(e4uProfile);
+    await editor.reload();
+    await prepare(editor,'/dashboard','.dashboard-modules-adaptive');
+    let delayedRequest;
+    let release;
+    const pending = new Promise(done=>{release=done;});
+    const started = new Promise(done=>{delayedRequest=done;});
+    await editor.route('**/rest/v1/rpc/nama_commercial_snapshot',async route=>{
+      delayedRequest();
+      await pending;
+      await route.fulfill({status:503,json:{message:'unavailable'}});
+    });
+    try {
+      await editor.reload({waitUntil:'domcontentloaded'});
+      await started;
+      await expect(editor.locator('.nama-loading')).toBeVisible();
+      await expect(editor.locator('.dashboard-modules')).toHaveCount(0);
+    } finally {release();}
+    await expect(editor.locator('.commercial-login')).toBeVisible();
+    await expect(editor.locator('#main-sidebar')).toHaveCount(0);
+    await editor.unroute('**/rest/v1/rpc/nama_commercial_snapshot');
+    await editor.reload();
+    await prepare(editor,'/dashboard','.dashboard-modules-adaptive');
+    const old = await data(admin);
+    await editor.route('**/rest/v1/rpc/nama_commercial_snapshot',route=>route.fulfill({
+      json:{...old,policyGeneration:String(BigInt(old.policyGeneration)-1n),moduleAvailability:{process:true,okr:true}},
+    }));
+    await editor.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await expect(editor.locator('.commercial-login')).toBeVisible();
+    await expect(editor.locator('#main-sidebar')).toHaveCount(0);
+    assert.deepEqual(pageErrors,[]);
+    console.log('Phase 4 verified six profiles, eight viewports, readiness, routes, public slides, deactivation and stale refresh.');
+  }
   console.log('Chromium passed: independent authorized contexts, reload and denied write retains draft without local fallback.');
 } finally {
   await browser.close();
