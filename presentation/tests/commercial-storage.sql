@@ -17,7 +17,7 @@ begin
   begin
     perform nama_commercial.record_kpi(org,admin,kpi,'target','2026-01-01','2026-01-31',100,'HIGHER',null,1);
     raise exception 'Accepted stale revision';
-  exception when serialization_failure then null; end;
+  exception when sqlstate 'PT409' then null; end;
   begin
     perform nama_commercial.record_kpi(org,admin,kpi,'target','2026-01-10','2026-02-01',100,'HIGHER',null,0);
     raise exception 'Accepted overlapping target';
@@ -30,4 +30,11 @@ begin
     perform nama_commercial.record_kpi(legacy,admin,kpi,'actual','2026-02-01','2026-02-01',100,null,null,0);
     raise exception 'Accepted foreign organization';
   exception when insufficient_privilege then null; end;
+  update public.kpis set archived_at=clock_timestamp() where id=kpi;
+  begin
+    perform nama_commercial.record_kpi(org,admin,kpi,'actual','2026-03-01','2026-03-01',100,null,null,0);
+    raise exception 'Accepted write for archived KPI';
+  exception when insufficient_privilege then null; end;
+  if (select count(*) from nama_commercial.target_revisions) <> 2 then raise exception 'Archive removed target history'; end if;
+  update public.kpis set archived_at=null where id=kpi;
 end $$;
