@@ -1,5 +1,8 @@
 import {expect, test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
+import {moduleAvailable, projectModuleAvailability, resolveEntitlements} from '../modular-core/entitlements.ts';
+import {e4uProfile} from '../tests/fixtures/entitlement-profiles.ts';
+import {isoToJalaliInput, normalizePersianDigits} from '../portal/persian-dates.ts';
 
 const read = name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
 const snapshot = read('nama-demo.json');
@@ -10,7 +13,7 @@ const sizes = [
   [1536, 960], [820, 1180], [390, 844], [320, 568],
 ];
 
-async function mountDemo(page, admin = true) {
+async function mountDemo(page, admin = true, {availability, okrPortfolio = portfolio} = {}) {
   // Exercise the real demo UI with repository data. Keep requests local to the test.
   const user = {
     id: '32ed39ec-a99c-49df-a5d4-c804354d0378', email: admin ? 'admin@nama-demo.example' : 'viewer@nama-demo.example',
@@ -26,12 +29,22 @@ async function mountDemo(page, admin = true) {
       '/auth/v1/user': user,
       '/rest/v1/rpc/nama_demo_claim_account': null,
       '/rest/v1/rpc/nama_demo_authenticated_snapshot': snapshot,
-      '/rest/v1/nama_demo_okr': {portfolio, initial_portfolio: portfolio},
+      '/rest/v1/nama_demo_okr': {portfolio: okrPortfolio, initial_portfolio: okrPortfolio},
     };
     return route.fulfill({json: Object.hasOwn(responses, path) ? responses[path] : []});
   });
   await page.route('https://**/*', route =>
     new URL(route.request().url()).hostname.endsWith('.supabase.co') ? route.fallback() : route.abort());
+  if (availability) {
+    await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      await route.fulfill({response, body: html.replace(
+        '"demoManagement":true',
+        '"demoManagement":true,"moduleAvailability":' + JSON.stringify(availability),
+      )});
+    });
+  }
 }
 
 async function mountStandardViewer(page, authEnabled = false) {
@@ -946,3 +959,126 @@ for(const local of [true,false]){
   }
  });
 }
+
+for (const [label, chart, width] of [['E4U', true, 390], ['KPI only', false, 1280]]) {
+  test(label + ' manages periodic targets and actuals without requesting OKR data', async ({page}) => {
+    const profile = chart ? e4uProfile : {...e4uProfile, entitledModules: ['kpi'], enabledModules: ['kpi'],
+      enabledCapabilities: ['kpi.power_bi'], enabledIntegrations: ['integration.power_bi']};
+    const policy = await resolveEntitlements({...profile, mode:'commercial'}, {load: async () => profile});
+    const availability = projectModuleAvailability(policy);
+    expect(moduleAvailable(availability, 'org_chart')).toBe(chart);
+    expect(moduleAvailable(availability, 'okr')).toBe(false);
+    const okrRequests = [];
+    page.on('request', request => {
+      if (/nama_demo_(okr|my_goals)/.test(request.url())) okrRequests.push(request.url());
+    });
+    await page.setViewportSize({width, height:760});
+    await page.clock.setFixedTime(new Date('2026-11-15T12:00:00Z'));
+    await mountDemo(page, true, {availability});
+    const kpi = snapshot.kpis.find(row => row.code === 'K-02');
+    await page.goto('/#/kpis?tab=profiles');
+    await page.getByRole('button', {name:'تعریف شاخص', exact:true}).click();
+    const definition = page.getByRole('dialog', {name:'تعریف شاخص'});
+    await definition.getByLabel('نام شاخص').fill('شاخص مستقل سمت');
+    await definition.getByLabel('کد شاخص').fill('K-STANDALONE');
+    await definition.getByLabel('تعریف شاخص', {exact:true}).fill('تعریف در فضای شاخص‌ها');
+    await definition.getByLabel('فرمول محاسبه').fill('تعداد / کل');
+    await definition.getByLabel('واحد سنجش').fill('درصد');
+    await definition.getByLabel('تناوب').fill('ماهانه');
+    await definition.getByLabel('آمادگی داده').selectOption('READY');
+    await definition.getByLabel('سمت مرتبط').selectOption(snapshot.positions[0].id);
+    await definition.getByRole('button', {name:'ذخیره', exact:true}).click();
+    const row = page.getByRole('row').filter({hasText:'K-STANDALONE'});
+    await expect(row).toContainText('سمت سازمانی');
+    await expect(row).toContainText(snapshot.positions[0].title);
+    await expect(page.getByRole('row').filter({hasText:kpi.name}).first()).toContainText('دپارتمان');
+
+    await page.getByRole('button', {name:'هدف‌های شاخص'}).click();
+    const target = page.getByRole('dialog', {name:'هدف‌های شاخص'});
+    await target.getByRole('combobox', {name:'شاخص', exact:true}).selectOption(kpi.id);
+    for (const [date, value] of [['2026-10-15', '75'], ['2026-11-15', '80']]) {
+      await target.getByLabel('تاریخ دورهٔ هدف').fill(isoToJalaliInput(date));
+      await target.getByLabel('مقدار هدف').fill(value);
+      await target.getByRole('button', {name:'ذخیرهٔ هدف'}).click();
+      await expect(target.getByRole('status')).toContainText('هدف دوره ذخیره شد');
+    }
+    const currentPeriod = target.locator('details').first();
+    await currentPeriod.locator('summary').click();
+    await currentPeriod.getByRole('button', {name:'ویرایش هدف این دوره'}).click();
+    await target.getByLabel('مقدار هدف').fill('100');
+    await target.getByRole('button', {name:'ذخیرهٔ هدف'}).click();
+    await expect(currentPeriod.locator('li')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(target).toBeHidden();
+
+    await page.getByRole('button', {name:'ثبت مقادیر'}).click();
+    const actual = page.locator('form.kpi-form');
+    await actual.getByRole('combobox', {name:'شاخص', exact:true}).selectOption(kpi.id);
+    await actual.locator('.kpi-date-picker summary').click();
+    const day = Number(normalizePersianDigits(isoToJalaliInput('2026-11-15')).split('/').at(-1));
+    await actual.getByRole('button', {name:new RegExp('^' + new Intl.NumberFormat('fa-IR').format(day) + ' ')}).click();
+    await actual.getByLabel(/مقدار واقعی/).fill('110');
+    await actual.getByRole('button', {name:/ثبت اصلاح|ثبت مقدار/}).click();
+    await expect(page.getByRole('status')).toContainText('مقدار شاخص ذخیره شد');
+
+    await page.reload();
+    await page.getByRole('button', {name:'داشبورد شاخص‌ها'}).click();
+    const card = page.locator('.kpi-monitor-card').filter({hasText:kpi.name});
+    await card.locator('summary').click();
+    await expect(card).toContainText('۱۱۰٪');
+    await expect(card).toContainText('هدف شاخص: ۷۵');
+    await expect(card).toContainText('هدف شاخص: ۱۰۰');
+    await expect(card).not.toContainText('هدف KR');
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByRole('button', {name:'PowerBI'}).click();
+    await expect(page.locator('.power-bi-grid')).toBeVisible();
+    expect(okrRequests).toEqual([]);
+  });
+}
+
+test('legacy monitoring preserves KR references and browser history when adding KPI target support', async ({page}) => {
+  const kpi = snapshot.kpis.find(row => row.code === 'K-02');
+  const date = '2026-11-15';
+  const dateRange = {start:'2026-10-23', end:'2026-11-21'};
+  const key = 'nama-kpi-monitoring-v1:' + snapshot.organization.id;
+  const old = {
+    samplesInitialized:true, sampleVersion:1, reports:[],
+    cards:[{id:'legacy', kind:'line', kpiId:kpi.id}],
+    measurements:[{kpiId:kpi.id,date,revisions:[{value:77,note:'legacy actual',actor:'fixture',savedAt:date+'T12:00:00Z'}]}],
+    targets:[{kpiId:kpi.id,...dateRange,revisions:[{value:70,direction:'HIGHER',actor:'fixture',savedAt:date+'T12:00:00Z'}]}],
+  };
+  await page.addInitScript(({key, old}) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(old));
+  }, {key, old});
+  const sample = structuredClone(portfolio);
+  const cycle = {id:'phase2', title:'مقایسه مستقل', status:'ACTIVE', startDate:'2026-10-01', endDate:'2026-12-01'};
+  sample.cycles.push(cycle);
+  sample.objectives.push({id:'goal-phase2',title:'هدف نمونه',cycleId:cycle.id});
+  for (const value of [90, 99]) sample.keyResults.push({
+    id:'kr-' + value, objectiveId:'goal-phase2', kpiId:kpi.id, unit:kpi.unit,
+    baseline:50, current:70, target:value,
+  });
+  await page.clock.setFixedTime(new Date(date + 'T12:00:00Z'));
+  await mountDemo(page, true, {okrPortfolio:sample});
+  await page.goto('/#/kpis');
+  const card = page.locator('.kpi-monitor-card').filter({hasText:kpi.name});
+  await expect(card).toContainText('هدف KR ۹۰');
+  await expect(card).toContainText('هدف KR ۹۹');
+  await card.locator('summary').click();
+  await expect(card).toContainText('هدف شاخص: ۷۰');
+  await expect(card).toContainText('۱۱۰٪');
+  const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  expect(stored.targets).toEqual(old.targets);
+  expect(stored.measurements.find(item => item.kpiId === kpi.id && item.date === date)).toEqual(old.measurements[0]);
+  expect(stored.sampleVersion).not.toBe(old.sampleVersion);
+});
+
+test('a KPI viewer can inspect target history without a target writer', async ({page}) => {
+  await mountDemo(page, false);
+  await page.goto('/#/kpis?tab=profiles');
+  await page.getByRole('button', {name:'هدف‌های شاخص'}).click();
+  const target = page.getByRole('dialog', {name:'هدف‌های شاخص'});
+  await expect(target.getByRole('heading', {name:'سابقهٔ هدف‌ها'})).toBeVisible();
+  await expect(target.getByRole('button', {name:'ذخیرهٔ هدف'})).toHaveCount(0);
+});

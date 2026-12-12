@@ -50,6 +50,17 @@ export interface EntitlementPolicy {
   access(id: ModuleId, userAuthorized: boolean): AccessDecision;
 }
 
+// Presentation hint only. Backend decisions must use the authoritative policy and user permission.
+export type ModuleAvailability = Readonly<Partial<Record<ModuleId, boolean>>>;
+
+export function projectModuleAvailability(policy: EntitlementPolicy): ModuleAvailability {
+  return Object.fromEntries(MODULE_REGISTRY.map(({id}) => [id, policy.availability(id as ModuleId).available]));
+}
+
+export function moduleAvailable(projection: ModuleAvailability | undefined, id: ModuleId): boolean {
+  return projection === undefined || (projection !== null && Object.hasOwn(projection, id) && projection[id] === true);
+}
+
 const definitions = new Map(MODULE_REGISTRY.map(entry => [entry.id, entry]));
 
 function record(value: unknown): value is Record<string, unknown> {

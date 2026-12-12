@@ -1,8 +1,9 @@
 import {requireDemoAdmin} from './demo-auth';
 import {mayViewReports} from './demo-access';
 import {useDemoPreference} from './demo-preferences';
-import {loadPortfolio} from './okr/portfolio-storage';
-import {activeKpiTargets} from './okr/kpi-targets';
+import {moduleAvailable} from '../modular-core/entitlements';
+import {appendKpiTargetRevision, evaluateKpiAchievement, resolveKpiTarget, type KpiTarget, type TargetDirection, type TargetPeriod} from './kpi-targets';
+import {KpiTargetEditor} from './KpiTargetEditor';
 import {useEffect, useState, type FormEvent, type ReactNode} from 'react';
 import {LayoutDashboard, ClipboardList, Plus, Save, Pencil, Trash2, Eraser} from 'lucide-react';
 import type {Data, KPI} from './types';
@@ -19,7 +20,7 @@ type Theme = 'ocean' | 'forest' | 'sunset';
 type Card = {id: string; kpiId: string; kind: ChartKind; theme?: Theme; labels?: boolean};
 type Revision = {value: number; note: string; actor: string; savedAt: string};
 type Measurement = {kpiId: string; date: string; revisions: Revision[]};
-type Model = {cards: Card[]; measurements: Measurement[]; reports: PowerBiReport[]; hiddenReportIds?: string[]; samplesInitialized: boolean; sampleVersion?: number};
+type Model = {cards: Card[]; measurements: Measurement[]; targets?: KpiTarget[]; reports: PowerBiReport[]; hiddenReportIds?: string[]; samplesInitialized: boolean; sampleVersion?: number};
 
 const empty: Model = {cards: [], measurements: [], reports: [], samplesInitialized: true};
 const charts = {line: 'خطی', bar: 'میله‌ای', pie: 'دایره‌ای'} as const;
@@ -68,14 +69,15 @@ export function readMonitoring(key: string, initial = empty): Model {
   try {
     const saved: Model | null = JSON.parse(localStorage.getItem(key) ?? 'null');
     if (Array.isArray(saved?.cards) && Array.isArray(saved.measurements)) {
+      const targets = Array.isArray(saved.targets) ? saved.targets : [];
       const reports = Array.isArray(saved.reports) ? saved.reports : [];
-      if (!initial.sampleVersion || saved.sampleVersion===initial.sampleVersion) return {...saved,reports};
+      if (!initial.sampleVersion || saved.sampleVersion===initial.sampleVersion) return {...saved,reports,targets};
       const measurements=saved.measurements.flatMap(row=>{
         const revisions=row.revisions.filter(revision=>revision.actor!=='دمو'||revision.note!=='داده نمونه دمو');
         return revisions.length?[{...row,revisions}]:[];
       });
       const occupied=new Set(measurements.map(row=>row.kpiId+':'+row.date));
-      const merged={...initial,cards:saved.samplesInitialized?saved.cards:initial.cards,reports,hiddenReportIds:saved.hiddenReportIds,measurements:[...measurements,...initial.measurements.filter(row=>!occupied.has(row.kpiId+':'+row.date))]};
+      const merged={...initial,targets,cards:saved.samplesInitialized?saved.cards:initial.cards,reports,hiddenReportIds:saved.hiddenReportIds,measurements:[...measurements,...initial.measurements.filter(row=>!occupied.has(row.kpiId+':'+row.date))]};
       try{localStorage.setItem(key,JSON.stringify(merged));}catch{}
       return merged;
     }
@@ -112,7 +114,7 @@ function visibleReports({reports, hiddenReportIds = []}: Model) {
 }
 
 export function availablePowerBiReports(data: Data) {
-  return mayViewReports(data) ? visibleReports(readMonitoring(storageKey(data))) : [];
+  return moduleAvailable(config.moduleAvailability, 'kpi.power_bi') && mayViewReports(data) ? visibleReports(readMonitoring(storageKey(data))) : [];
 }
 
 export function latestKpiMeasurement(data: Data, id: string) {
@@ -125,12 +127,25 @@ export function latestKpiValue(data:Data,id:string) {
   return latestKpiMeasurement(data,id);
 }
 
-function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurement[]; targets:number[]}) {
+function performanceLabel(kpi: KPI, measurement: Measurement, targets: readonly KpiTarget[]) {
+  const target = resolveKpiTarget(kpi, targets, measurement.date);
+  if (!target) return '';
+  const achievement = evaluateKpiAchievement(current(measurement).value, target);
+  return ' · هدف شاخص: ' + number.format(target.value)
+    + (achievement ? ' · ' + (achievement.achieved ? 'محقق‌شده' : 'محقق‌نشده') : '')
+    + (achievement?.percent != null ? ' · ' + number.format(achievement.percent) + '٪' : '');
+}
+
+function Chart({kpi, card, rows, targets, krReferences}: {
+  kpi: KPI; card: Card; rows: Measurement[]; targets: readonly KpiTarget[]; krReferences: readonly number[];
+}) {
   const points = latestPerPeriod(rows, kpi.frequency);
   if (!points.length) return <p className="empty-inline">در این بازه مقداری ثبت نشده است.</p>;
   const {kind, labels = true} = card;
   const colors = (themes[card.theme ?? 'ocean'] ?? themes.ocean).colors;
   const values = points.map(point => current(point.row).value);
+  const periodTargets = points.map(({row}) => resolveKpiTarget(kpi, targets, row.date));
+  const targetValues = periodTargets.flatMap(target => target ? [target.value] : []);
   const total = values.reduce((sum, value) => sum + value, 0);
   if (kind === 'pie' && (values.some(value => value < 0) || total <= 0 || !Number.isFinite(total))) {
     return <p className="empty-inline">نمودار دایره‌ای به مقادیر غیرمنفی با مجموع بیشتر از صفر نیاز دارد.</p>;
@@ -141,8 +156,8 @@ function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurem
     cumulative += value / total * 100;
     return colors[index % colors.length] + ' ' + start + '% ' + cumulative + '%';
   }) : [];
-  const low = Math.min(0, ...targets, ...values);
-  const high = Math.max(0, ...targets, ...values) || (low===0?1:0);
+  const low = Math.min(0, ...krReferences, ...targetValues, ...values);
+  const high = Math.max(0, ...krReferences, ...targetValues, ...values) || (low===0?1:0);
   const scale = Math.max(Math.abs(low), Math.abs(high)) || 1;
   const range = high / scale - low / scale || 1;
   const y = (value: number) => 110 - (value / scale - low / scale) / range * 82;
@@ -166,7 +181,10 @@ function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurem
         })}
         {!labels && <line x1={left} x2={left} y1={y(low)} y2={28} stroke="currentColor" opacity=".4"/>}
         <line x1={left} y1={y(0)} x2="320" y2={y(0)} stroke="currentColor" opacity=".25"/>
-        {targets.map(target=><line key={target} x1={left} x2="320" y1={y(target)} y2={y(target)} stroke="#9a5b2c" strokeDasharray="4 3"/>)}
+        {krReferences.map(target=><line key={target} x1={left} x2="320" y1={y(target)} y2={y(target)} stroke="#9a5b2c" strokeDasharray="4 3"/>)}
+        {periodTargets.map((target, index) => target && <line key={points[index].index} className="kpi-period-target"
+          x1={x(index)-spacing*.33} x2={x(index)+spacing*.33} y1={y(target.value)} y2={y(target.value)}
+          stroke="#267e68" strokeWidth="2" strokeDasharray="3 2"/>)}
         {kind === 'line' && <polyline points={values.map((value, index) => x(index)+','+y(value)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2"/>}
         {values.map((value, index) => <g key={points[index].index}>
           <title>{points[index].label} · {number.format(value)}</title>
@@ -178,17 +196,20 @@ function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurem
         </g>)}
       </svg>}
     <div className="kpi-chart-meta">
-    {kind !== 'pie' && targets.map(target=><small key={target} className="kpi-chart-target">هدف KR {number.format(target)} {kpi.unit}</small>)}
+    {kind !== 'pie' && krReferences.map(target=><small key={target} className="kpi-chart-target">هدف KR {number.format(target)} {kpi.unit}</small>)}
+    {kind !== 'pie' && targetValues.length > 0 && <small className="kpi-chart-target">خط سبز: هدف شاخص در دوره</small>}
     <details className="kpi-chart-values"><summary>مقادیر نمودار {kpi.unit && '(' + kpi.unit + ')'}</summary>
       <ul>{points.map((point, index) => <li key={point.index}>
-        {point.label} · {number.format(values[index])}
+        {point.label} · {number.format(values[index])}{performanceLabel(kpi, point.row, targets)}
       </li>)}</ul>
     </details></div>
   </>;
 }
 
-export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode}) {
-  const targets=activeKpiTargets(loadPortfolio(data));
+export function KpiMonitoring({data, profiles, reportId, legacyReferences}: {
+  data: Data; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode;
+  legacyReferences: ReadonlyMap<string, readonly number[]>;
+}) {
   const key = storageKey(data);
   const [model, setModel] = useState(() => readMonitoring(key, initialModel(data)));
   const preference = useDemoPreference<Card>(data.user.personId, 'kpi-cards', value =>
@@ -198,7 +219,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
   const [reportActions, setReportActions] = useState<HTMLDivElement | null>(null);
   const [selectedTab, setTab] = useState(tabFromUrl);
-  const showReports = mayViewReports(data);
+  const showReports = moduleAvailable(config.moduleAvailability, 'kpi.power_bi') && mayViewReports(data);
   const tab = selectedTab === 'power-bi' && !showReports ? 'dashboard' : selectedTab;
   useEffect(()=>{
     const sync=()=>{setTab(tabFromUrl());setMessage(null);};
@@ -209,6 +230,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [entryOpen, setEntryOpen] = useState(false);
+  const [targetOpen, setTargetOpen] = useState(false);
   const [entryKpi, setEntryKpi] = useState('');
   const [entryDate, setEntryDate] = useState('');
   const [value, setValue] = useState('');
@@ -230,11 +252,29 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
     return () => window.removeEventListener('storage', sync);
   }, [key]);
 
+  function persist(next: Model) {
+    localStorage.setItem(key, JSON.stringify(next));
+    setModel(next);
+  }
+
+  async function saveTarget(period: TargetPeriod, value: number, direction: TargetDirection, expectedRevisions: number) {
+    if (!admin || !allowedKpis.has(period.kpiId)) throw Error('ویرایش هدف این شاخص مجاز نیست.');
+    await requireDemoAdmin();
+    const saved = readMonitoring(key, initialModel(data));
+    const targets = appendKpiTargetRevision(saved.targets ?? [], period, {
+      value, direction, actor: data.user.name || data.user.email, savedAt: new Date().toISOString(),
+    }, expectedRevisions);
+    try {
+      persist({...saved, targets});
+    } catch {
+      throw Error('ذخیرهٔ هدف در این مرورگر انجام نشد.');
+    }
+  }
+
   function update(change: (saved: Model) => Model, success: string) {
     try {
       const next = change(readMonitoring(key, initialModel(data)));
-      localStorage.setItem(key, JSON.stringify(next));
-      setModel(next);
+      persist(next);
       setMessage({text: success});
       return true;
     } catch {
@@ -302,10 +342,15 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
           aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
           onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
       </div>}
+      {tab === 'profiles' && <button type="button" className="secondary" disabled={!data.kpis.length}
+        onClick={() => setTargetOpen(true)}>هدف‌های شاخص</button>}
       {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
         onClick={()=>setEntryOpen(!entryOpen)}><Save size={16}/>ثبت مقادیر</button>}
     </div>
     {message && <p className={'alert ' + (message.error ? 'error' : 'success')} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+    {tab === 'profiles' && targetOpen && <Modal className="kpi-card-settings panel" label="هدف‌های شاخص" onClose={() => setTargetOpen(false)}>
+      <KpiTargetEditor kpis={data.kpis} targets={model.targets ?? []} initialKpi={entryKpi} admin={admin} onSave={saveTarget}/>
+    </Modal>}
     {tab === 'profiles' && entryOpen && <>
       {admin && <form className="panel kpi-form" onSubmit={saveMeasurement}>
         <label>شاخص{selectKpi(entryKpi, id => {setEntryKpi(id);setValue('');setNote('');})}</label>
@@ -320,7 +365,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
       {selected && <section className="panel kpi-monitor-card"><h2>سابقهٔ مقادیر</h2>
         {!history.length && <p className="empty-inline">هنوز مقداری برای این شاخص ثبت نشده است.</p>}
         {history.map(row => <details key={row.date} className="kpi-chart-values">
-          <summary>{labelDate(row.date)} · {number.format(current(row).value)} {selected.unit}</summary>
+          <summary>{labelDate(row.date)} · {number.format(current(row).value)} {selected.unit}{performanceLabel(selected, row, model.targets ?? [])}</summary>
           <ul>{[...row.revisions].reverse().map((revision, index) => <li key={index}>
             {number.format(revision.value)} {selected.unit} · {revision.actor} · {timestamps.format(new Date(revision.savedAt))}
             {revision.note && ' · ' + revision.note}
@@ -344,7 +389,7 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
                 if (await saveCards(cards.filter(item => item.id !== card.id), 'کارت حذف شد.') && cardDraft?.id === card.id) setCardDraft(null);
               }}><Trash2 size={16}/></button></div>
           </header>
-          {kpi && !dateError && <Chart kpi={kpi} card={card} rows={rows} targets={targets.get(kpi.id)??[]}/>}
+          {kpi && !dateError && <Chart kpi={kpi} card={card} rows={rows} targets={model.targets ?? []} krReferences={legacyReferences.get(kpi.id) ?? []}/>}
         </section>;
       })}</div>
       <div className="kpi-actions kpi-add-card"><button type="button" className="primary" disabled={!data.kpis.length || preference.disabled}

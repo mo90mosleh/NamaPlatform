@@ -1,3 +1,4 @@
+import {moduleAvailable} from '../modular-core/entitlements';
 import {accountRequest} from './account-lifecycle';
 import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
 import {loadDemoPerson} from './DemoAccounts';
@@ -21,9 +22,10 @@ export async function loadInitialSnapshot():Promise<Data|null>{
 async function loadDemo(data: Data) {
  const person = await loadDemoPerson(applyDemoEdits(data));
  const scoped = await loadDemoAccess(person, data);
+ const okrAvailable = moduleAvailable(config.moduleAvailability, 'okr');
  const [okr, myGoals] = await Promise.all([
-  mayViewOkr(scoped) ? readDemoOkr().catch(()=>undefined) : undefined,
-  scoped.user.personId ? readMyGoals().catch(()=>undefined) : undefined,
+  okrAvailable && mayViewOkr(scoped) ? readDemoOkr().catch(()=>undefined) : undefined,
+  okrAvailable && scoped.user.personId ? readMyGoals().catch(()=>undefined) : undefined,
  ]);
  const shared = !scoped.user.personId && okr;
  const cycle = shared ? okr.portfolio.cycles.filter(c=>c.status==='ACTIVE').sort((a,b)=>b.startDate.localeCompare(a.startDate))[0] : undefined;

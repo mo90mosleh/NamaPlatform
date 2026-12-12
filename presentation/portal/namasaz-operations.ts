@@ -1,31 +1,10 @@
-import {editsKey, readEdits, type EditableData} from './demo-store';
+import {editsKey} from './demo-store';
+import {defaults, id, input, nullable, option, saveDemoEdits as save, select, unique, type Operation, type Values} from './demo-operation-fields';
+import {kpiProfileOperations} from './kpi-profile-operations';
 import {initialModel, readMonitoring, storageKey} from './KpiMonitoring';
 import {loadPortfolio} from './okr/portfolio-storage';
 import {strategicPillars, withKeyResult, withObjective} from './okr/model';
 import type {Data, Profile} from './types';
-
-type Option = {value: string; label: string};
-type Field = {name: string; label: string; optional?: boolean; options?: Option[]; type?: 'number' | 'textarea'};
-type Values = Record<string, string>;
-type Change = {key: string; next: unknown; href: string};
-type Operation = {
-  title: string;
-  fields: Field[];
-  prepare: (v: Values) => Change;
-  defaults?: (id: string) => Values;
-};
-
-const option = (value: string, label: string): Option => ({value, label});
-const input = (name: string, label: string, optional = false, type?: Field['type']): Field => ({name, label, optional, type});
-const select = (name: string, label: string, options: Option[], optional = false): Field => ({name, label, options, optional});
-const id = () => crypto.randomUUID();
-const nullable = (value: string) => value || null;
-
-function unique(rows: {code: string | null; id: string}[], code: string, except?: string) {
-  if (rows.some(row => row.id !== except && row.code?.toLowerCase() === code.toLowerCase())) {
-    throw Error('این کد قبلاً ثبت شده است.');
-  }
-}
 
 export function namasazKeys(data: Data) {
   return [editsKey, storageKey(data), 'nama-okr-workspace-v1:' + data.organization.id];
@@ -39,10 +18,8 @@ export function namasazOperations(data: Data): {title: string; operations: Opera
   const positions = data.positions.map(row => option(row.id, row.title));
   const indicators = data.kpis.map(row => option(row.id, row.name));
   const portfolio = loadPortfolio(data);
-  const [demoKey, monitoringKey, okrKey] = namasazKeys(data);
-  const save = (updates: Partial<EditableData>, href: string): Change => ({
-    key: demoKey, next: {...readEdits(), ...updates}, href,
-  });
+  const [, monitoringKey, okrKey] = namasazKeys(data);
+  const {create, edit} = kpiProfileOperations(data);
 
   const processFields = [
     input('name', 'نام فرآیند'), input('code', 'کد فرآیند'),
@@ -66,38 +43,6 @@ export function namasazOperations(data: Data): {title: string; operations: Opera
     };
     return save({nodes: current ? data.nodes.map(node => node.id === row.id ? row : node) : [...data.nodes, row]}, '/processes/' + row.id);
   };
-  const kpiFields = [
-    input('name', 'نام شاخص'), input('code', 'کد شاخص'), input('description', 'تعریف شاخص', false, 'textarea'),
-    input('formula_text', 'فرمول محاسبه'), input('unit', 'واحد سنجش'), input('frequency', 'تناوب'),
-    input('data_source', 'منبع داده', true),
-    select('readiness_status', 'آمادگی داده', [...new Set(data.kpis.map(row => row.readiness_status))].map(value => option(value, ({READY:'آمادهٔ پایش', UNASSESSED:'بررسی‌نشده', DEFINED:'تعریف‌شده', GAP:'نیازمند داده'} as Record<string,string>)[value] ?? value))),
-    select('org_unit_id', 'دپارتمان مرتبط', units, true),
-    select('position_id', 'سمت مرتبط', positions, true),
-  ];
-  const defaults = (fields: Field[], record?: object): Values => Object.fromEntries(
-    fields.map(field => [field.name, String((record as Record<string, unknown> | undefined)?.[field.name] ?? '')]),
-  );
-  const kpiRecord = (v: Values, editing: boolean) => {
-    const current = editing ? data.kpis.find(row => row.id === v.record) : undefined;
-    unique(data.kpis, v.code, current?.id);
-    if (Boolean(v.org_unit_id) === Boolean(v.position_id)) throw Error('یک دپارتمان یا یک سمت مرتبط انتخاب کنید.');
-    const row = {
-      ...current, id: current?.id ?? id(), name: v.name, code: v.code, description: v.description,
-      formula_text: v.formula_text, unit: v.unit, frequency: v.frequency, data_source: nullable(v.data_source),
-      readiness_status: v.readiness_status, target_value: current?.target_value ?? null,
-    };
-    const links = data.kpiOrgLinks ?? [];
-    const existing = links.filter(link => link.kpi_id === row.id);
-    const primary = existing[0];
-    const unchanged = primary?.org_unit_id === nullable(v.org_unit_id) && primary?.position_id === nullable(v.position_id);
-    return save({
-      kpis: current ? data.kpis.map(kpi => kpi.id === row.id ? row : kpi) : [...data.kpis, row],
-      kpiOrgLinks: unchanged ? links : [...links.filter(link => link !== primary && !(link.kpi_id === row.id && link.org_unit_id === nullable(v.org_unit_id) && link.position_id === nullable(v.position_id))), {
-        kpi_id: row.id, org_unit_id: nullable(v.org_unit_id), position_id: nullable(v.position_id),
-      }],
-    }, '/kpis/' + row.id);
-  };
-
   const positionFields = [input('title', 'عنوان سمت'), select('org_unit_id', 'دپارتمان', units),
     select('reports_to_position_id', 'سمت بالادست', positions, true)];
   const positionRecord = (v: Values, editing: boolean) => {
@@ -143,10 +88,7 @@ export function namasazOperations(data: Data): {title: string; operations: Opera
         }},
     ]},
     {title: 'شاخص‌ها', operations: [
-      {title: 'تعریف شاخص و شناسنامه', fields: kpiFields, prepare: v => kpiRecord(v, false)},
-      {title: 'ویرایش شناسنامهٔ شاخص', fields: [select('record', 'شاخص', indicators), ...kpiFields],
-        defaults: record => defaults(kpiFields, {...data.kpis.find(row => row.id === record), ...data.kpiOrgLinks?.find(link => link.kpi_id === record)}),
-        prepare: v => kpiRecord(v, true)},
+      create, edit,
       {title: 'ساخت کارت نمودار', fields: [select('kpiId', 'شاخص', indicators), select('kind', 'نوع نمودار', [
         option('line', 'خطی'), option('bar', 'میله‌ای'), option('pie', 'دایره‌ای'),
       ])], prepare(v) {
