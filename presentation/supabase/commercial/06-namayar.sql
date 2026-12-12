@@ -34,9 +34,9 @@ declare identity record;
 declare snapshot jsonb;
 declare modules jsonb;
 declare person uuid;
-declare positions uuid[];
-declare units uuid[];
-declare kpis text[];
+declare position_ids uuid[];
+declare unit_ids uuid[];
+declare allowed_kpi_ids text[];
 begin
   select * into identity from nama_commercial.member();
   if not found or not nama_commercial.available(identity.org,'assistant.namayar')
@@ -45,8 +45,8 @@ begin
   snapshot := nama_commercial.scoped_account_snapshot();
   modules := snapshot->'moduleAvailability';
   person := (snapshot->'user'->>'personId')::uuid;
-  select array(select position_id from public.assignments where organization_id=identity.org and person_id=person) into positions;
-  select array(select org_unit_id from public.positions where organization_id=identity.org and id=any(positions)) into units;
+  select array(select position_id from public.assignments where organization_id=identity.org and person_id=person) into position_ids;
+  select array(select org_unit_id from public.positions where organization_id=identity.org and id=any(position_ids)) into unit_ids;
   if p_domain='help' then
     return jsonb_build_object('chart',coalesce(modules->'org_chart','false'),'kpi',coalesce(modules->'kpi','false'),
       'tour',coalesce(modules->'core.tours','false'));
@@ -59,21 +59,21 @@ begin
   end if;
   if p_domain='personal' and person is not null then
     snapshot := snapshot || jsonb_build_object(
-      'units',coalesce((select jsonb_agg(u) from jsonb_array_elements(snapshot->'units') u where (u->>'id')::uuid=any(units)),'[]'),
-      'positions',coalesce((select jsonb_agg(p) from jsonb_array_elements(snapshot->'positions') p where (p->>'id')::uuid=any(positions)),'[]'));
+      'units',coalesce((select jsonb_agg(u) from jsonb_array_elements(snapshot->'units') u where (u->>'id')::uuid=any(unit_ids)),'[]'),
+      'positions',coalesce((select jsonb_agg(p) from jsonb_array_elements(snapshot->'positions') p where (p->>'id')::uuid=any(position_ids)),'[]'));
   elsif p_domain='personal' then
     return '{"unlinked":true}';
   end if;
   if p_domain='kpi' and modules->'kpi'='true'::jsonb or p_domain='personal' then
     select array(select k->>'id' from jsonb_array_elements(snapshot->'kpis') k where p_domain='kpi' or exists(
       select from jsonb_array_elements(snapshot->'kpiOrgLinks') l where l->>'kpi_id'=k->>'id'
-        and (l->>'position_id')::uuid=any(positions))) into kpis;
+        and (l->>'position_id')::uuid=any(position_ids))) into allowed_kpi_ids;
     return jsonb_build_object('units',snapshot->'units','positions',snapshot->'positions','name',snapshot->'user'->'name',
-      'kpis',coalesce((select jsonb_agg(k) from jsonb_array_elements(snapshot->'kpis') k where k->>'id'=any(kpis)),'[]'),
-      'links',coalesce((select jsonb_agg(l) from jsonb_array_elements(snapshot->'kpiOrgLinks') l where l->>'kpi_id'=any(kpis)),'[]'),
-      'targets',coalesce((select jsonb_agg(t) from jsonb_array_elements(coalesce(snapshot->'kpiMonitoring'->'targets','[]')) t where t->>'kpiId'=any(kpis)),'[]'),
+      'kpis',coalesce((select jsonb_agg(k) from jsonb_array_elements(snapshot->'kpis') k where k->>'id'=any(allowed_kpi_ids)),'[]'),
+      'links',coalesce((select jsonb_agg(l) from jsonb_array_elements(snapshot->'kpiOrgLinks') l where l->>'kpi_id'=any(allowed_kpi_ids)),'[]'),
+      'targets',coalesce((select jsonb_agg(t) from jsonb_array_elements(coalesce(snapshot->'kpiMonitoring'->'targets','[]')) t where t->>'kpiId'=any(allowed_kpi_ids)),'[]'),
       'actuals',coalesce((select jsonb_agg((a-'revisions')||jsonb_build_object('value',a->'revisions'->-1->'value'))
-        from jsonb_array_elements(coalesce(snapshot->'kpiMonitoring'->'measurements','[]')) a where a->>'kpiId'=any(kpis)),'[]'));
+        from jsonb_array_elements(coalesce(snapshot->'kpiMonitoring'->'measurements','[]')) a where a->>'kpiId'=any(allowed_kpi_ids)),'[]'));
   end if;
   raise exception 'Assistant domain unavailable' using errcode='42501';
 end $$;
