@@ -52,6 +52,25 @@ async function run(body:Record<string,unknown>,token:string) {
     }
     return {access_token:data.session.access_token,refresh_token:data.session.refresh_token};
   }
+  if(body.action==='finish-recovery') {
+    const next=password(body);
+    const recoveryToken=str(body.recoveryToken);
+    if(!recoveryToken||recoveryToken.length>256||!await account('recovery-ready'))throw Error('Recovery unavailable');
+    await limit('recovery:'+recoveryToken);
+    const auth=client();
+    const proof=await auth.auth.verifyOtp({type:'recovery',token_hash:recoveryToken});
+    if(proof.error||!proof.data.session||proof.data.user?.app_metadata.provider!=='email')throw Error('Invalid recovery proof');
+    try {
+      const session=proof.data.session.access_token;
+      const actor=await scope(session);
+      const self=await account('self',actor);
+      await account('revoke',actor);
+      const changed=await service.auth.admin.updateUserById(self.user,{password:next});
+      if(changed.error)throw Error('Password update failed');
+      await service.auth.admin.signOut(session,'global');
+    } finally {await auth.auth.signOut({scope:'local'});}
+    return {};
+  }
   const actor=await scope(token);
   await limit('account:'+actor.p_actor);
   if(body.action==='change-password') {
@@ -96,7 +115,7 @@ async function run(body:Record<string,unknown>,token:string) {
   throw Error('Unsupported account action');
 }
 
-Deno.serve(async request=>{
+export async function accountHandler(request:Request) {
   const origin=request.headers.get('origin');
   const headers={'Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Origin':app.origin,
     'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info'};
@@ -111,4 +130,6 @@ Deno.serve(async request=>{
   } catch {
     return Response.json({message:'عملیات حساب انجام نشد. اطلاعات و دسترسی را بررسی کنید.'},{status:403,headers});
   }
-});
+}
+
+if(import.meta.main)Deno.serve(accountHandler);

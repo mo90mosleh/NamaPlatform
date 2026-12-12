@@ -4,7 +4,7 @@ alter table nama_commercial.deployment
   add column account_recovery boolean not null default false;
 create function public.nama_commercial_login_options()
 returns jsonb language sql stable security definer set search_path='' as $$
-  select jsonb_build_object('provider',account_provider,'recovery',account_recovery)
+  select jsonb_build_object('provider',account_provider,'recovery',account_provider and account_recovery)
     from nama_commercial.deployment
 $$;
 revoke all on function public.nama_commercial_login_options() from public,anon,authenticated;
@@ -15,6 +15,7 @@ create table nama_commercial.accounts (
   user_id uuid not null unique references auth.users(id) on delete restrict,
   username text not null unique check(username ~ '^[a-z0-9][a-z0-9_.-]{2,63}$'),
   active boolean not null default false,
+  activated_at timestamptz not null default clock_timestamp(),
   modules text[] not null default '{}' check(modules <@ array['org_chart','kpi','kpi.power_bi']),
   primary key (organization_id, person_id),
   foreign key (organization_id,person_id) references public.persons(organization_id,id)
@@ -35,7 +36,7 @@ language sql stable set search_path = '' as $$
   where m.user_id=auth.uid() and u.email_confirmed_at is not null
     and (u.banned_until is null or u.banned_until <= now())
     and (s.not_after is null or s.not_after > now())
-    and (a.user_id is null or (a.organization_id=m.organization_id and a.active and m.role='VIEWER'))
+    and (a.user_id is null or (a.organization_id=m.organization_id and a.active and m.role='VIEWER' and s.created_at>=a.activated_at))
 $$;
 
 create function nama_commercial.account_admin()
@@ -74,7 +75,9 @@ begin
   join public.portal_memberships m on m.organization_id=a.organization_id and m.user_id=a.user_id
   where a.organization_id=scope and a.person_id=p_person and m.role='VIEWER' for update of a,m;
   if not found then raise exception 'Account unavailable' using errcode='42501'; end if;
-  update nama_commercial.accounts set active=p_active,modules=p_modules where user_id=target;
+  update nama_commercial.accounts set active=p_active,modules=p_modules,
+    activated_at=case when p_active and not active then clock_timestamp() else activated_at end
+    where user_id=target;
   if not p_active then delete from auth.sessions where user_id=target; end if;
 end $$;
 
@@ -96,6 +99,9 @@ declare within_limit boolean;
 begin
   if not exists(select from nama_commercial.deployment where account_provider)
   then raise exception 'Account provider unavailable' using errcode='42501'; end if;
+  if p_action='recovery-ready' then
+    return to_jsonb(coalesce((select account_recovery from nama_commercial.deployment),false));
+  end if;
   if p_action='limit' then
     insert into nama_commercial.account_limits as limits values(p_value,now(),1)
     on conflict(bucket) do update set

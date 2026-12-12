@@ -1,6 +1,10 @@
--- Runs in an isolated database after the Phase 5 commercial migrations.
-insert into public.persons(id,organization_id,display_name)
-values('e0000000-0000-4000-8000-000000000003','a0000000-0000-4000-8000-000000000001','Fixture person');
+-- A second organization is injected only in the disposable fixture to
+-- exercise scope rejection against a real foreign person row.
+alter table public.organizations drop constraint organizations_singleton_key;
+insert into public.organizations(id,name) values('a0000000-0000-4000-8000-000000000099','Other fixture organization');
+insert into public.persons(id,organization_id,display_name) values
+ ('e0000000-0000-4000-8000-000000000003','a0000000-0000-4000-8000-000000000001','Fixture person'),
+ ('e0000000-0000-4000-8000-000000000099','a0000000-0000-4000-8000-000000000099','Other organization person');
 insert into public.assignments(organization_id,person_id,position_id)
 values('a0000000-0000-4000-8000-000000000001','e0000000-0000-4000-8000-000000000003','e0000000-0000-4000-8000-000000000002');
 
@@ -17,7 +21,7 @@ begin
   if public.nama_commercial_account_provider('limit',p_value=>'fixture')<>'true'::jsonb then raise exception 'Rate limiter failed'; end if;
   perform public.nama_commercial_account_provider('prepare',admin,session,person,p_value=>'fixture-person');
   begin
-    perform public.nama_commercial_account_provider('prepare',admin,session,gen_random_uuid(),p_value=>'foreign-person');
+    perform public.nama_commercial_account_provider('prepare',admin,session,'e0000000-0000-4000-8000-000000000099',p_value=>'foreign-person');
     raise exception 'Foreign or missing person accepted';
   exception when insufficient_privilege then null;
   end;
@@ -37,6 +41,7 @@ begin
   exception when insufficient_privilege then null;
   end;
   perform public.nama_commercial_account_status(person,true,array['org_chart']);
+  update auth.sessions set created_at=clock_timestamp() where user_id=newcomer;
   if public.nama_commercial_account_provider('lookup',p_value=>'fixture-person')->>'email' is null then raise exception 'Active username missing'; end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',newcomer,'session_id',newcomer_session)::text,true);
   payload := public.nama_commercial_snapshot();
@@ -66,3 +71,7 @@ begin
     raise exception 'Account private endpoint exposed';
   end if;
 end $$;
+
+delete from public.persons where id='e0000000-0000-4000-8000-000000000099';
+delete from public.organizations where id='a0000000-0000-4000-8000-000000000099';
+alter table public.organizations add constraint organizations_singleton_key unique(singleton);
