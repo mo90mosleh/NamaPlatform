@@ -68,3 +68,8 @@ export async function accountAction(body:Record<string,string>) {
 export async function commercialLoginOptions():Promise<{provider:boolean;recovery:boolean}> {
   return rpc('nama_commercial_login_options').catch(()=>({provider:false,recovery:false}));
 }
+
+export function commercialAssistant(domain:'chart'|'kpi'|'personal'|'help') {
+  return rpc('nama_commercial_assistant',{p_domain:domain});
+}
+

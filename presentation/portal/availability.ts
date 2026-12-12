@@ -23,7 +23,7 @@ export function createAvailability(
     return commercial && sharedModules.has(id) || moduleAvailable(projection,id);
   }
   function operational(id: ModuleId) {
-    if (commercial) return sharedModules.has(id) || commercialAdapters.has(id);
+    if (commercial) return sharedModules.has(id) || commercialAdapters.has(id) || data?.readiness?.[id] === true;
     if (id.startsWith('admin.namasaz') || id === 'process.apqc' || id === 'process.raci' || id === 'process.doa') return Boolean(config.demoManagement);
     return id !== 'core.feedback' || config.feedbackEnabled !== false;
   }
