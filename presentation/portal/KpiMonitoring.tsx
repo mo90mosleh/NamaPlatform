@@ -115,6 +115,7 @@ function visibleReports({reports, hiddenReportIds = []}: Model) {
 }
 
 export function availablePowerBiReports(data: Data) {
+  if(config.commercial)return data.commercialReports??[];
   return moduleAvailable(config.moduleAvailability, 'kpi.power_bi') && mayViewReports(data) ? visibleReports(readMonitoring(storageKey(data))) : [];
 }
 
@@ -215,12 +216,13 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
 }) {
   const key = storageKey(data);
   const [browserModel, setModel] = useState(() => readMonitoring(key, initialModel(data)));
-  const model = config.commercial ? {...browserModel, reports:[],
+  const model = config.commercial ? {...browserModel, reports:availablePowerBiReports(data),
     measurements:data.kpiMonitoring?.measurements ?? [], targets:data.kpiMonitoring?.targets ?? []} : browserModel;
-  const preference = useDemoPreference<Card>(data.user.personId, 'kpi-cards', value =>
+  const personalPreference=config.commercial?undefined:data.user.personId;
+  const preference = useDemoPreference<Card>(personalPreference, 'kpi-cards', value =>
     Array.isArray(value) ? value.filter(card => card && typeof card.id === 'string'
       && typeof card.kpiId === 'string' && Object.hasOwn(charts, card.kind)) : model.cards);
-  const cards = (data.user.personId ? preference.value ?? [] : model.cards).filter(card=>data.kpis.some(kpi=>kpi.id===card.kpiId));
+  const cards = (personalPreference ? preference.value ?? [] : model.cards).filter(card=>data.kpis.some(kpi=>kpi.id===card.kpiId));
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
   const [reportActions, setReportActions] = useState<HTMLDivElement | null>(null);
   const [selectedTab, setTab] = useState(tabFromUrl);
@@ -341,7 +343,7 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
   }
 
   async function saveCards(next: Card[], success: string) {
-    if (!data.user.personId) return update(saved => ({...saved, cards: next}), success);
+    if (!personalPreference) return update(saved => ({...saved, cards: next}), success);
     const saved = await preference.save(next);
     if (saved) setMessage({text: success});
     return saved;
@@ -375,7 +377,7 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
           aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
           onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
       </div>}
-      {tab === 'profiles' && <button type="button" className="secondary" disabled={!data.kpis.length}
+      {tab === 'profiles' && <button type="button" className="secondary" data-tour="kpi-targets" disabled={!data.kpis.length}
         onClick={() => setTargetOpen(true)}>هدف‌های شاخص</button>}
       {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
         onClick={()=>setEntryOpen(!entryOpen)}><Save size={16}/>ثبت مقادیر</button>}
@@ -443,7 +445,7 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
         <button type="button" className="secondary" onClick={() => setCardDraft(null)}>انصراف</button></div>
       </form></Modal>}
     </>}
-    {tab === 'power-bi' && <PowerBiReports reportId={reportId} reports={visibleReports(model)} canManage={admin} controls={reportActions}
+    {tab === 'power-bi' && <PowerBiReports reportId={reportId} reports={visibleReports(model)} canManage={admin&&!config.commercial} commercial={config.commercial} controls={reportActions}
       onAdd={report => authorizeReportChange(saved => ({...saved, reports: [...saved.reports.filter(item=>item.id!==report.id), report]}), 'داشبورد ذخیره شد.')}
       onDelete={report => authorizeReportChange(saved => ({...saved, reports: saved.reports.filter(item=>item.id!==report.id),
         hiddenReportIds: [...new Set([...(saved.hiddenReportIds ?? []), report.id])]}), 'داشبورد حذف شد.')}/>}

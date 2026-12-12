@@ -103,17 +103,22 @@ const commercialCopy: Record<string, [string,string]> = {
  '[data-tour="chart-canvas"]':['ارتباط‌های سازمانی','برای مشاهدهٔ اطلاعات گره، کارت را انتخاب کنید. آواتار اطلاعات همکار را باز می‌کند.'],
  '[data-section="profile"]>summary':['شناسنامهٔ فرآیند','هدف، شروع و پایان، ورودی‌ها و خروجی‌ها را در شناسنامه ببینید.'],
  '.process-detail-sections':['اطلاعات فرآیند','بخش‌های شناسنامه و ارتباط‌های در دسترس را مرور کنید.'],
+ '.namayar-launcher':['نمایار','دربارهٔ ساختار سازمان، شاخص‌ها و امکانات در دسترس سؤال بپرسید.'],
  '.kpi-workspace':['بخش‌های شاخص‌ها','بین داشبورد و شناسنامه‌های شاخص جابه‌جا شوید.'],
- '[data-tour="kpi-entry"]':['ثبت مقدار شاخص','برای ثبت مقدار واقعی در تاریخ اندازه‌گیری، فرم ثبت مقادیر را باز کنید.'],
+ '[data-tour="kpi-entry"]':['تاریخچه و ثبت مقدار','فرم را باز کنید و شاخص را انتخاب کنید تا سابقه را ببینید. با مجوز ویرایش می‌توانید مقدار واقعی ثبت کنید.'],
+ '.power-bi-grid':['گزارش‌های Power BI','یک گزارش را باز کنید. مشاهدهٔ آن به مجوز و ورود در Power BI نیاز دارد.'],
  '.facts':['تنظیمات سنجش','سطح ارزیابی، دپارتمان یا سمت، تناوب، واحد و منبع را ببینید. هدف دوره را در بخش هدف‌های شاخص مدیریت کنید.'],
  '.okr-detail-tabs':['جزئیات هدف','نتایج کلیدی و تاریخچهٔ هدف را مرور کنید.'],
  '.admin-grid':['بخش‌های مدیریت','کارت‌های مربوط به عملیات در دسترس را باز کنید.'],
- '[data-tour="account-menu"]':['حساب کاربری','برای خروج از حساب، منوی حساب را باز کنید.'],
+ '[data-tour="account-menu"]':['حساب کاربری','منوی حساب را برای خروج یا تغییر رمز در صورت نمایش گزینه باز کنید.'],
  '[data-tour="mobile-menu"]':['ناوبری پایین','برای باز کردن فضاهای کاری در دسترس، از نوار پایین استفاده کنید.'],
 };
 
 export function commercialTourSteps(path:string,admin:boolean):TourStep[] {
- return tourSteps(path,admin).filter(step=>step.selector!=='.namayar-launcher')
+ const extra:TourStep[]=path==='/kpis'?
+   [{selector:'[data-tour="kpi-targets"]',title:'هدف‌های دوره‌ای',text:'هدف دوره و سابقهٔ اصلاح آن را ببینید. با مجوز ویرایش می‌توانید هدف جدید ثبت کنید.'}]:
+   path==='/namasaz'?[{selector:'[data-tour="commercial-namasaz-actions"]',title:'عملیات نماساز',text:'عملیات را انتخاب کنید، پیش‌نمایش را بررسی کنید و سپس ثبت را تأیید کنید.'}]:[];
+ return [...tourSteps(path,admin),...extra]
   .map(step=>{
    const copy=commercialCopy[step.selector];
    return copy?{selector:step.selector,title:copy[0],text:copy[1]}:step;

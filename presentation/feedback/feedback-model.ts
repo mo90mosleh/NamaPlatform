@@ -87,11 +87,11 @@ export function elementExcerpt(el: Element) {
     .trim()
     .slice(0, 140);
 }
-export function elementSelector(el: Element): string {
+export function elementSelector(el: Element, includeIds = true): string {
   const parts: string[] = [];
   let current: Element | null = el;
   while (current && current !== document.documentElement) {
-    if (current.id) {
+    if (includeIds && current.id) {
       parts.unshift("#" + CSS.escape(current.id));
       break;
     }
@@ -110,3 +110,16 @@ export function elementSelector(el: Element): string {
   return parts.join(" > ");
 }
 
+
+export function commercialFeedbackFile(notes: FeedbackNote[], now?: string): FeedbackFile {
+  return feedbackFile(notes.map(note=>({
+    ...note,
+    page: note.page.split('?')[0].replace(/^\/(kpis|okr|processes)(?:\/.*)$/, '/$1'),
+    url: '',title: '',excerpt: '',
+    text: note.text
+      .replace(/https?:\/\/[^\s]+/gi,'[نشانی حذف شد]')
+      .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g,'[ایمیل حذف شد]')
+      .replace(/\b(?:eyJ[\w.-]{16,}|(?:sb_secret_|sk-)[\w-]+)\b/g,'[کلید حذف شد]')
+      .replace(/(?:password|رمز عبور|توکن|token|secret|api key)\s*[:=]\s*[^\s]+/gi,'[اطلاعات ورود حذف شد]'),
+  })),now);
+}

@@ -12,8 +12,9 @@ export type AccessRow = PositionAccess & {position_id: string};
 export const mayViewOkr = (data: Data) => window.__PORTAL_CONFIG__.commercial
   ? Boolean(data.okr)
   : !window.__PORTAL_CONFIG__.demoManagement || data.user.role === 'ADMIN' || data.user.email === VIEWER_EMAIL || Boolean(data.access?.view_okr);
-export const mayViewReports = (data: Data) => !window.__PORTAL_CONFIG__.commercial &&
-  (!window.__PORTAL_CONFIG__.demoManagement || data.user.role === 'ADMIN' || data.user.email === VIEWER_EMAIL || Boolean(data.access?.view_reports));
+export const mayViewReports = (data: Data) => window.__PORTAL_CONFIG__.commercial
+  ? Boolean(data.commercialReports?.length)
+  : (!window.__PORTAL_CONFIG__.demoManagement || data.user.role === 'ADMIN' || data.user.email === VIEWER_EMAIL || Boolean(data.access?.view_reports));
 
 export async function loadDemoAccess(data: Data, source: Data): Promise<Data> {
   // Personal snapshots from the lifecycle migration already contain only permitted rows.

@@ -28,8 +28,8 @@ function embedUrl(value: string) {
   return url?.origin === 'https://app.powerbi.com' && /^\/(reportEmbed|dashboardEmbed|view)\/?$/i.test(url.pathname) ? url.href : null;
 }
 
-export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, controls}: {
-  reportId?: string; reports: PowerBiReport[]; canManage: boolean; controls: HTMLElement|null;
+export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, controls, commercial}: {
+  reportId?: string; commercial?:boolean; reports: PowerBiReport[]; canManage: boolean; controls: HTMLElement|null;
   onAdd: (report: PowerBiReport) => Promise<boolean>; onDelete: (report: PowerBiReport) => Promise<boolean>;
 }) {
   const [videoReport,setVideoReport]=useState<PowerBiReport|null>(null);
@@ -90,9 +90,9 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
             <span><PowerBiIcon size={23}/><small>{report.area ?? 'Power BI'}</small></span>
             <strong>{report.name}</strong>{report.description && <span className="power-bi-description">{report.description}</span>}
           </button>
-          <button type="button" className="secondary power-bi-guide" onClick={()=>{setVideoError('');setVideoReport(report);}}>
+          {(!commercial||report.guide)&&<button type="button" className="secondary power-bi-guide" onClick={()=>{setVideoError('');setVideoReport(report);}}>
            <Video size={16}/>راهنمای داشبورد
-          </button>
+          </button>}
         </article>;
       })}
     </div> : <p className="empty-inline">هنوز داشبوردی ثبت نشده است.</p>}
@@ -111,7 +111,7 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
     {selectedId && !selected && <p className="empty-inline">داشبورد در دسترس نیست.</p>}
     {selected && <Modal label={selected.name} className="panel power-bi-dialog" onClose={()=>setSelectedId('')}>
       <header><h2>{selected.name}</h2><button type="button" className="secondary" onClick={()=>setSelectedId('')}>بستن</button></header>
-      {selected.description && <p>{selected.description}</p>}
+      {selected.description && <p>{selected.description}</p>}{commercial&&<p>مشاهدهٔ گزارش به ورود و مجوز دسترسی در Power BI نیاز دارد.</p>}
       {source ? <iframe className="power-bi-frame" src={source} title={selected.name} allow="fullscreen"/> :
         <small>نمونهٔ دمو</small>}
     </Modal>}

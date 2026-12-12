@@ -23,6 +23,7 @@ export function createAvailability(
     return commercial && sharedModules.has(id) || moduleAvailable(projection,id);
   }
   function operational(id: ModuleId) {
+    if (commercial && id==='core.feedback') return config.feedbackEnabled===true;
     if (commercial) return sharedModules.has(id) || commercialAdapters.has(id) || data?.readiness?.[id] === true;
     if (id.startsWith('admin.namasaz') || id === 'process.apqc' || id === 'process.raci' || id === 'process.doa') return Boolean(config.demoManagement);
     return id !== 'core.feedback' || config.feedbackEnabled !== false;
@@ -84,6 +85,8 @@ export function decideRoute(destination: string, availability: Availability, dat
   if (!availability.entitled(id)) return availability.status === 'restricted' ? 'configuration-unavailable' : 'module-unavailable';
   if (!availability.operational(id) || path==='/admin/access' || (path==='/admin/users'&&!data.accountProvider)) return 'not-operational';
   if (!availability.authorized(id) || (path === '/settings' && !availability.canViewSettings) || (path === '/admin/users' && !availability.admin)) return 'user-unauthorized';
+  if (id === 'kpi.power_bi' && path.startsWith('/kpis/power-bi/') &&
+      !data.commercialReports?.some(report=>report.id===path.split('/')[3])) return 'resource-unavailable';
   if (id === 'kpi' && path.startsWith('/kpis/') && !data.kpis.some(row => row.id === path.split('/')[2])) return 'resource-unavailable';
   if (id === 'process' && path.startsWith('/processes/') &&
       !data.nodes.some(row => row.kind === 'PROCESS' && row.id === path.split('/')[2])) return 'resource-unavailable';
@@ -96,7 +99,10 @@ export function decideRoute(destination: string, availability: Availability, dat
 
 export function workspaceActive(base: string, path: string, commercial = false) {
   if (base === path) return true;
-  if (commercial) return routeModule(base) === routeModule(path);
+  if (commercial) {
+    const current=routeModule(path);
+    return routeModule(base)===current||(base==='/kpis'&&current==='kpi.power_bi');
+  }
   return base === '/architecture' && ['/process-map','/processes'].includes(path) ||
     base === '/architecture' && (path.startsWith('/processes/') || path.startsWith('/process-governance/')) ||
     (base === '/kpis' || base === '/okr') && path.startsWith(base+'/');

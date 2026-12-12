@@ -15,6 +15,7 @@ import {
   FEEDBACK_KEY,
   readFeedback,
   feedbackFile,
+  commercialFeedbackFile,
   elementExcerpt,
   elementSelector,
   type FeedbackNote,
@@ -129,7 +130,8 @@ export function Feedback() {
   useEffect(() => {
     if (!selecting) return;
     const target = (raw: EventTarget | null) => {
-      if (!(raw instanceof Element) || raw.closest("[data-feedback-ui]"))
+      if (!(raw instanceof Element) || raw.closest("[data-feedback-ui]") ||
+          (commercial && raw.closest("form, input, select, textarea, [contenteditable]")))
         return null;
       if (
         raw === document.body ||
@@ -159,10 +161,10 @@ export function Feedback() {
         id: crypto.randomUUID(),
         page: route(),
         url: location.origin + location.pathname + (location.hash.startsWith("#/") ? location.hash.split("?")[0] : ""),
-        title: document.title,
-        selector: elementSelector(el),
+        title: commercial ? "" : document.title,
+        selector: elementSelector(el, !commercial),
         tag: el.tagName.toLowerCase(),
-        excerpt: elementExcerpt(el),
+        excerpt: commercial ? el.tagName.toLowerCase() : elementExcerpt(el),
         x,
         y,
         viewport: { width: innerWidth, height: innerHeight },
@@ -203,7 +205,7 @@ export function Feedback() {
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("keydown", key, true);
     };
-  }, [selecting]);
+  }, [selecting, Boolean(commercial)]);
   useEffect(() => {
     let frame = 0;
     const compute = () => {
@@ -257,7 +259,7 @@ export function Feedback() {
   }
   function exportNotes() {
     if (!notes.some((note) => note.status === "open")) return;
-    const blob = new Blob([JSON.stringify(feedbackFile(notes), null, 2)], {
+    const blob = new Blob([JSON.stringify(commercial ? commercialFeedbackFile(notes) : feedbackFile(notes), null, 2)], {
       type: "application/json;charset=utf-8",
     });
     const url = URL.createObjectURL(blob);
