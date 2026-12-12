@@ -82,8 +82,8 @@ export function decideRoute(destination: string, availability: Availability, dat
   if (!data || availability.status === 'failed') return 'configuration-unavailable';
   if (path === '/admin') return availability.canAdminister ? 'allowed' : 'user-unauthorized';
   if (!availability.entitled(id)) return availability.status === 'restricted' ? 'configuration-unavailable' : 'module-unavailable';
-  if (!availability.operational(id) || ['/admin/users','/admin/access'].includes(path)) return 'not-operational';
-  if (!availability.authorized(id) || (path === '/settings' && !availability.canViewSettings)) return 'user-unauthorized';
+  if (!availability.operational(id) || path==='/admin/access' || (path==='/admin/users'&&!data.accountProvider)) return 'not-operational';
+  if (!availability.authorized(id) || (path === '/settings' && !availability.canViewSettings) || (path === '/admin/users' && !availability.admin)) return 'user-unauthorized';
   if (id === 'kpi' && path.startsWith('/kpis/') && !data.kpis.some(row => row.id === path.split('/')[2])) return 'resource-unavailable';
   if (id === 'process' && path.startsWith('/processes/') &&
       !data.nodes.some(row => row.kind === 'PROCESS' && row.id === path.split('/')[2])) return 'resource-unavailable';

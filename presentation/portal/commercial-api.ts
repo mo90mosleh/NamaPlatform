@@ -51,3 +51,20 @@ export async function commercialPublicModules(signal: AbortSignal): Promise<stri
   const value:unknown = await response.json();
   return Array.isArray(value)?value.filter(id=>id==='org_chart'||id==='kpi'):[];
 }
+
+export type CommercialAccount={personId:string;username:string;active:boolean;modules:string[]};
+export async function listCommercialAccounts():Promise<CommercialAccount[]> {
+  return rpc('nama_commercial_accounts');
+}
+export async function setCommercialAccount(personId:string,active:boolean,modules:string[]) {
+  return rpc('nama_commercial_account_status',{p_person:personId,p_active:active,p_modules:modules});
+}
+export async function accountAction(body:Record<string,string>) {
+  if(!authClient)throw Error('اتصال به سامانه پیکربندی نشده است.');
+  const {data,error}=await authClient.functions.invoke('nama-commercial-accounts',{body});
+  if(error)throw Error('عملیات حساب انجام نشد. اطلاعات و دسترسی را بررسی کنید.');
+  return data;
+}
+export async function commercialLoginOptions():Promise<{provider:boolean;recovery:boolean}> {
+  return rpc('nama_commercial_login_options').catch(()=>({provider:false,recovery:false}));
+}
