@@ -73,3 +73,9 @@ export function commercialAssistant(domain:'chart'|'kpi'|'personal'|'help') {
   return rpc('nama_commercial_assistant',{p_domain:domain});
 }
 
+export function commercialNamasaz(action:string,values:Record<string,string>,generation:string,id?:string,expected?:unknown) {
+  return rpc('nama_commercial_namasaz',{p_action:action,p_values:values,p_generation:generation,p_id:id??null,p_expected:expected??null});
+}
+export function saveCommercialOrganization(name:string,displayName:string,color:string) {
+  return rpc('nama_commercial_save_organization',{p_name:name,p_display_name:displayName,p_color:color});
+}
