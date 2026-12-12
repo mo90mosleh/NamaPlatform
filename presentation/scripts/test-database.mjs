@@ -3,7 +3,7 @@ const container='orgdocs-feedback-test-db';
 function sql(input){const r=spawnSync('docker',['--host=unix:///var/run/docker.sock','exec','-i',container,'psql','-v','ON_ERROR_STOP=1','-U','postgres','-d','portal_feedback_test'],{input,encoding:'utf8'});if(r.status!==0)throw Error(r.stderr);return r.stdout;}
 const db=sql('select current_database();');if(!db.includes('portal_feedback_test'))throw Error('Refusing non-test database');
 const cap='isolated-local-test-capability';const hash=createHash('sha256').update(cap).digest('hex');
-const base=await readFile('schema.sql','utf8'),security=(await readFile('security.sql','utf8')).replace(/[a-f0-9]{64}/g,hash),update=(await readFile('portal/schema-update.sql','utf8')).replace(/[a-f0-9]{64}/g,hash),seed=await readFile('demo-data.sql','utf8');
+const base=await readFile('schema.sql','utf8'),security=(await readFile('security.sql','utf8')).replace(/[a-f0-9]{64}/g,hash),update=(await readFile('portal/schema-update.sql','utf8')).replace(/[a-f0-9]{64}/g,hash),seed=await readFile(new URL('../tests/fixtures/legacy-database.sql',import.meta.url),'utf8');
 sql('CREATE ROLE anon; CREATE ROLE authenticated;\n'+base+'\n'+security+'\n'+seed+'\n'+update);
 sql(`SET ROLE anon;SET request.headers='{}';DO $$ BEGIN
  IF (SELECT count(*) FROM public.org_units)<>7 THEN RAISE EXCEPTION 'public org read failed';END IF;
