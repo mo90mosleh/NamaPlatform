@@ -1,3 +1,4 @@
+import {useAvailability} from './AvailabilityContext';
 import {createPortal} from 'react-dom';
 import {EditAction} from './EditAction';
 import {requireDemoAdmin} from './demo-auth';
@@ -15,7 +16,7 @@ import{demoValueChains}from'./demo-samples';
 import'./process-map.css';
 
 export function ProcessMap({data,refresh,controls}:{data:Data;refresh:()=>Promise<void>;controls?: HTMLElement|null}){
- const editable=data.user.role==='ADMIN';
+ const editable=useAvailability().canEdit();
  const demo=editable&&config.mode==='public'&&!config.authEnabled;
  const [overlay,setOverlay]=useState<RelationOverlay>(()=>demo?loadProcessRelationOverlay(data):{additions:[],updates:[],deletedIds:[]});
  const relations=useMemo(()=>demo?mergeProcessRelations(data.relations??[],overlay):data.relations??[],[data.relations,overlay,demo]);

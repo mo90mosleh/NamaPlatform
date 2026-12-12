@@ -1,3 +1,4 @@
+import {useAvailability} from '../AvailabilityContext';
 import {EditAction} from '../EditAction';
 import {ObjectiveStatus as Status} from './ObjectiveStatus';
 import {Fragment} from 'react';
@@ -42,7 +43,9 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const [portfolio,setPortfolio]=useState<OkrPortfolio>(()=>loadPortfolio(data));
  const linkedObjective=portfolio.objectives.find(goal=>goal.id===objectiveId);
  const [activeCycle,setActiveCycle]=useState(()=>linkedObjective?.cycleId??portfolio.cycles.find(c=>c.status==='ACTIVE')?.id??portfolio.cycles[0]?.id??'');
- const canEdit=!config.commercial&&data.user.role==='ADMIN';
+ const availability=useAvailability();
+ const canEdit=availability.canEdit();
+ const showKpiLinks=availability.mode==='legacy'||availability.canView('kpi');
  const [requestedTab,setTab]=useState<Tab>(okrTabFromUrl),[selectedPillars,setSelectedPillars]=useState<string[]>([]),[listView,setListView]=useState<'tree'|'table'>('tree');
  const [summaryDetail,setSummaryDetail]=useState<SummaryDetail|null>(null);
  const [expandedResults,setExpandedResults]=useState<Record<string,boolean>>({});
@@ -59,11 +62,11 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const [monitorFilter,setMonitorFilter]=useState<MonitorFilter>('all');
  // Refresh pacing after each local midnight, including when a background tab is reopened.
  useEffect(()=>{
-  const sync=()=>{setTab(okrTabFromUrl());setSelectedId(null);};
+  const sync=()=>{setTab(okrTabFromUrl());setSelectedId(availability.mode==='commercial'?objectiveId??null:null);};
   window.addEventListener('popstate',sync);
   window.addEventListener('hashchange',sync);
   return()=>{window.removeEventListener('popstate',sync);window.removeEventListener('hashchange',sync);};
- },[]);
+ },[availability.mode,objectiveId]);
  useEffect(()=>{
   let timer:number;
   const refresh=()=>{const now=new Date();setToday(now);const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);timer=window.setTimeout(refresh,Math.max(1000,tomorrow.getTime()-now.getTime()+1000));};
@@ -383,12 +386,12 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
    <header><div><span className="okr-code">{selected.code}</span><h2>{selected.title}</h2><p>{owner(selected)} · {cycle?.title}{selected.pillar&&<> · {selected.pillar}</>}</p></div><button className="okr-icon-button" aria-label="بستن جزئیات" onClick={()=>setSelectedId(null)}><X size={20}/></button></header>
    <div className="okr-detail-summary"><span>پیشرفت واقعی هدف</span><strong>{number.format(objectiveProgress(portfolio,selected.id))}٪</strong><Progress value={objectiveProgress(portfolio,selected.id)}/><div><Status value={pace(selected).status}/><small>({paceExplanation[pace(selected).status]})</small></div></div>
    {selected.description&&<p className="okr-description">{selected.description}</p>}
-   <div className="okr-detail-tabs" role="tablist" aria-label="اطلاعات هدف">{(['results','links','history']as DetailTab[]).map((key,i)=><button role="tab" aria-selected={detailTab===key} className={detailTab===key?'active':''} key={key} onClick={()=>setDetailTab(key)}>{['نتایج کلیدی','ارتباطات','تاریخچه'][i]}</button>)}</div>
+   <div className="okr-detail-tabs" role="tablist" aria-label="اطلاعات هدف">{(['results','links','history']as DetailTab[]).filter(section=>section!=='links'||showKpiLinks).map(key=><button role="tab" aria-selected={detailTab===key} className={detailTab===key?'active':''} key={key} onClick={()=>setDetailTab(key)}>{{results:'نتایج کلیدی',links:'ارتباطات',history:'تاریخچه'}[key]}</button>)}</div>
    {detailTab==='results'&&<div className="okr-detail-body">{selectedResults.map(kr=><div className="okr-result" key={kr.id}><div className="okr-result-head"><strong>{kr.title}</strong><span>{number.format(keyResultProgress(kr))}٪</span></div><Progress value={keyResultProgress(kr)}/><div className="okr-value-row"><span>مبنا: <b>{number.format(kr.baseline)}</b></span><span>فعلی: <b>{number.format(kr.current)}</b></span><span>هدف: <b>{number.format(kr.target)} {kr.unit}</b></span></div>{canEdit&&<button className="okr-button okr-button-muted" onClick={()=>showForm('checkin',{keyResultId:kr.id})}><Activity size={15}/>ثبت Check-in</button>}</div>)}
     {!selectedResults.length&&<p className="okr-empty">نتیجه کلیدی برای این هدف تعریف نشده است.</p>}
     {canEdit&&<button className="okr-button okr-add-kr" onClick={()=>showForm('kr',{objectiveId:selected.id})}><Plus size={16}/>تعریف نتیجه کلیدی</button>}
    </div>}
-   {detailTab==='links'&&<div className="okr-detail-body"><h3><ChartNoAxesCombined size={17}/>KPIهای مرتبط</h3>{selectedResults.filter(k=>k.kpiId&&data.kpis.some(item=>item.id===k.kpiId)).map(k=>{const linked=data.kpis.find(item=>item.id===k.kpiId)!;return <Link key={k.id} to={'/kpis/'+linked.id} className="okr-related-link" >{linked.name}<ArrowUpLeft size={16}/></Link>;})}{!selectedResults.some(k=>data.kpis.some(item=>item.id===k.kpiId))&&<p className="okr-empty">ارتباط KPI ثبت نشده است.</p>}<p className="okr-note">این پیوندها، ارتباط مستندشده را نمایش می‌دهند و نشان‌دهنده اثر علّی اثبات‌شده نیستند.</p></div>}
+   {showKpiLinks&&detailTab==='links'&&<div className="okr-detail-body"><h3><ChartNoAxesCombined size={17}/>KPIهای مرتبط</h3>{selectedResults.filter(k=>k.kpiId&&data.kpis.some(item=>item.id===k.kpiId)).map(k=>{const linked=data.kpis.find(item=>item.id===k.kpiId)!;return <Link key={k.id} to={'/kpis/'+linked.id} className="okr-related-link" >{linked.name}<ArrowUpLeft size={16}/></Link>;})}{!selectedResults.some(k=>data.kpis.some(item=>item.id===k.kpiId))&&<p className="okr-empty">ارتباط KPI ثبت نشده است.</p>}<p className="okr-note">این پیوندها، ارتباط مستندشده را نمایش می‌دهند و نشان‌دهنده اثر علّی اثبات‌شده نیستند.</p></div>}
    {detailTab==='history'&&<div className="okr-detail-body">{portfolio.checkins.filter(c=>c.objectiveId===selected.id).slice().reverse().map(c=><div className="okr-history-row" key={c.id}><strong>{portfolio.keyResults.find(k=>k.id===c.keyResultId)?.title}</strong><small>{new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium'}).format(new Date(c.createdAt))}</small><p>{c.note||'ثبت مقدار نتیجه کلیدی'}</p><span>{number.format(c.previous)} ← {number.format(c.value)}</span></div>)}{!portfolio.checkins.some(c=>c.objectiveId===selected.id)&&<p className="okr-empty">هنوز تغییری برای این هدف ثبت نشده است.</p>}</div>}
   </Modal>}
   {canEdit&&cycleManagerOpen&&<div className="okr-form-backdrop okr-cycle-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setCycleManagerOpen(false);}}><section className="okr-cycle-manager layout-dialog layout-scroll" role="dialog" aria-modal={form?undefined:true} aria-label="تنظیمات OKR">

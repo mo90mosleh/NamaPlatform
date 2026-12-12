@@ -1,3 +1,4 @@
+import {useAvailability} from './AvailabilityContext';
 import {recordCommercialKpi} from './commercial-api';
 import {requireDemoAdmin} from './demo-auth';
 import {mayViewReports} from './demo-access';
@@ -223,7 +224,7 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
   const [reportActions, setReportActions] = useState<HTMLDivElement | null>(null);
   const [selectedTab, setTab] = useState(tabFromUrl);
-  const showReports = moduleAvailable(config.moduleAvailability, 'kpi.power_bi') && mayViewReports(data);
+  const showReports = useAvailability().canView('kpi.power_bi');
   const tab = selectedTab === 'power-bi' && !showReports ? 'dashboard' : selectedTab;
   useEffect(()=>{
     const sync=()=>{setTab(tabFromUrl());setMessage(null);};

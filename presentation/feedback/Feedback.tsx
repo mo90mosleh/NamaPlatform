@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AvailabilityContext } from "../portal/AvailabilityContext";
+import { decideRoute } from "../portal/availability";
 import {
   MessageSquarePlus,
   List,
@@ -25,7 +27,16 @@ const rectOf = (el: Element): Rect => {
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 };
 export function Feedback() {
-  const [notes, setNotes] = useState<FeedbackNote[]>([]);
+  const context = useContext(AvailabilityContext);
+  const commercial = context?.availability.mode === "commercial" ? context : null;
+  const data = commercial?.data;
+  const storageKey = data
+    ? "nama-commercial-feedback:" + JSON.stringify([data.organization.id, data.user.email.toLowerCase()])
+    : FEEDBACK_KEY;
+  const [storedNotes, setNotes] = useState<FeedbackNote[]>([]);
+  const notes = useMemo(() => commercial
+    ? storedNotes.filter(note => decideRoute(note.page, commercial.availability, commercial.data) === "allowed")
+    : storedNotes, [commercial, storedNotes]);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -44,7 +55,7 @@ export function Feedback() {
   useEffect(() => {
     const sync = () => {
       try {
-        setNotes(readFeedback(localStorage.getItem(FEEDBACK_KEY)));
+        setNotes(readFeedback(localStorage.getItem(storageKey)));
         setError("");
       } catch (e) {
         setError(
@@ -54,11 +65,11 @@ export function Feedback() {
     };
     sync();
     const changed = (e: StorageEvent) => {
-      if (e.key === FEEDBACK_KEY || e.key === null) sync();
+      if (e.key === storageKey || e.key === null) sync();
     };
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
-  }, []);
+  }, [storageKey]);
   useEffect(() => {
     const changed = () => {
       setPage(route());
@@ -92,9 +103,10 @@ export function Feedback() {
   };
   function persist(next: FeedbackNote[]) {
     try {
-      readFeedback(localStorage.getItem(FEEDBACK_KEY));
-      localStorage.setItem(FEEDBACK_KEY, JSON.stringify(next));
-      setNotes(next);
+      readFeedback(localStorage.getItem(storageKey));
+      const saved = commercial ? [...storedNotes.filter(note => !notes.includes(note)), ...next] : next;
+      localStorage.setItem(storageKey, JSON.stringify(saved));
+      setNotes(saved);
       setError("");
       return true;
     } catch {

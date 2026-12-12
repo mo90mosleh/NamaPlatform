@@ -387,6 +387,12 @@ body:has(.feedback-selecting) #app * {
     bottom: calc(156px + env(safe-area-inset-bottom, 0px));
   }
 }
+@media (max-width: 760px) {
+  .dashboard-page > .feedback-root .feedback-launcher-group {
+    position: static;
+    justify-content: flex-end;
+  }
+}
 
 
 /* Host-independent controls: same Sana interactions, portal brand. */
