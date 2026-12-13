@@ -3,6 +3,10 @@ import {spawn,spawnSync} from 'node:child_process';
 import {createHmac} from 'node:crypto';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {extname,resolve,sep} from 'node:path';
+import {buildCommercialBrowserFixture} from './fixtures/commercial-browser-package.mjs';
 
 const auth=new URL(process.env.NAMA_TEST_AUTH),rest=new URL(process.env.NAMA_TEST_REST);
 assert.equal(auth.hostname,'127.0.0.1');
@@ -35,29 +39,47 @@ insert into nama_commercial.deployment(deployment_id,organization_id,account_pro
 select nama_commercial.publish_policy('local-provider','${org}',0,'configured','1','{"org_chart":true,"kpi":true}');`});
 assert.equal(result.status,0,result.stderr);
 
+const appOrigin='https://nama-auth-fixture.example';
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css'};
+let portalRoot,edgeEndpoint,portalUrl;
 const gateway=createServer(async(req,res)=>{
   try {
     const target=new URL(req.url,'http://127.0.0.1');
-    const prefix=target.pathname.startsWith('/auth/v1/')?'/auth/v1':'/rest/v1';
-    const upstream=new URL(target.pathname.slice(prefix.length)+target.search,prefix==='/auth/v1'?auth:rest);
+    const functionRequest=target.pathname==='/functions/v1/nama-commercial-accounts';
+    const prefix=['/auth/v1','/rest/v1'].find(path=>target.pathname.startsWith(path+'/'));
+    if(!functionRequest&&!prefix){
+      if(!portalRoot){res.writeHead(404).end();return;}
+      const asset=resolve(portalRoot,'.'+(target.pathname==='/'?'/index.html':target.pathname));
+      if(!asset.startsWith(portalRoot+sep)){res.writeHead(404).end();return;}
+      const body=await readFile(asset);
+      res.writeHead(200,{'content-type':mime[extname(asset)]??'application/octet-stream','cache-control':'no-store'});
+      res.end(body);
+      return;
+    }
+    const upstream=functionRequest?edgeEndpoint:new URL(target.pathname.slice(prefix.length)+target.search,prefix==='/auth/v1'?auth:rest);
     const chunks=[];
     for await(const chunk of req)chunks.push(chunk);
+    // The local HTTP browser fixture stands in for the configured HTTPS origin.
+    const origin=req.headers.origin===portalUrl?appOrigin:req.headers.origin;
     const response=await fetch(upstream,{method:req.method,
-      headers:{authorization:req.headers.authorization??'','content-type':req.headers['content-type']??'application/json'},
+      headers:{authorization:req.headers.authorization??'','content-type':req.headers['content-type']??'application/json',
+        ...(functionRequest&&origin?{origin}:{})},
       ...(req.method!=='GET'&&{body:Buffer.concat(chunks)}),signal:AbortSignal.timeout(6000)});
     res.writeHead(response.status,{'content-type':response.headers.get('content-type')??'application/json'});
     res.end(await response.text());
   } catch {res.writeHead(502).end();}
 });
 await new Promise(resolve=>gateway.listen(0,'127.0.0.1',resolve));
+portalUrl='http://127.0.0.1:'+gateway.address().port;
 const reserve=createServer();
 await new Promise(resolve=>reserve.listen(0,'127.0.0.1',resolve));
 const port=String(reserve.address().port);
 await new Promise(resolve=>reserve.close(resolve));
+edgeEndpoint='http://127.0.0.1:'+port;
 const cwd='supabase/functions/nama-commercial-accounts';
 const deno=spawn(process.env.NAMA_DENO_PATH||'deno',['run','--frozen','--allow-env','--allow-net=127.0.0.1',
   '--config','deno.json','../../../tests/fixtures/commercial-edge-listener.mjs'],{cwd,env:{...process.env,
-  NAMA_TEST_EDGE_PORT:port,NAMA_APP_URL:'https://nama-auth-fixture.example',SUPABASE_URL:'http://127.0.0.1:'+gateway.address().port,
+  NAMA_TEST_EDGE_PORT:port,NAMA_APP_URL:appOrigin,SUPABASE_URL:portalUrl,
   SUPABASE_ANON_KEY:anon,SUPABASE_SERVICE_ROLE_KEY:service},stdio:['ignore','pipe','inherit']});
 try {
   await Promise.race([once(deno.stdout,'data'),once(deno,'exit').then(()=>{throw Error('Local Edge fixture exited');}),
@@ -116,6 +138,44 @@ try {
   await success(await login(recovery));
   console.log('Local GoTrue, account Edge handler and PostgREST passed: provisioning, username, grants, passwords, recovery proof and session revocation.');
 
+  if(process.env.NAMA_PROVIDER_BROWSER==='1'){
+    const buildDir=await mkdtemp(resolve(tmpdir(),'nama-provider-browser-'));
+    let browser;
+    try {
+      portalRoot=await buildCommercialBrowserFixture(buildDir,{url:portalUrl,publishableKey:anon});
+      const {chromium,expect}=await import('@playwright/test');
+      browser=await chromium.launch({executablePath:process.env.NAMA_CHROMIUM_PATH||'/usr/bin/chromium'});
+      const page=await browser.newPage({viewport:{width:390,height:844}});
+      const signIn=async password=>{
+        await page.getByLabel('ایمیل یا نام کاربری').fill(username);
+        await page.getByLabel('رمز عبور',{exact:true}).fill(password);
+        await page.getByRole('button',{name:'ورود',exact:true}).click();
+        await expect(page.locator('.dashboard-modules-adaptive')).toBeVisible();
+      };
+      await page.goto(portalUrl+'/#/login');
+      await expect(page.getByRole('button',{name:'فراموشی رمز'})).toBeVisible();
+      await signIn(recovery);
+      await expect(page.locator('.dashboard-modules-adaptive').getByRole('link')).toHaveCount(1);
+      await page.getByRole('button',{name:'حساب و بخش‌های بیشتر'}).click();
+      await page.getByRole('button',{name:'تغییر رمز عبور',exact:true}).click();
+      const form=page.getByRole('dialog',{name:'تغییر رمز عبور'});
+      const updated='Browser-password-fixture-206';
+      await form.getByLabel('رمز فعلی',{exact:true}).fill(recovery);
+      await form.getByLabel('رمز جدید',{exact:true}).fill(updated);
+      await form.getByLabel('تکرار رمز جدید',{exact:true}).fill(updated);
+      await form.getByRole('button',{name:'ذخیرهٔ رمز'}).click();
+      await expect(page.getByRole('heading',{name:'ورود به حساب'})).toBeVisible();
+      await signIn(updated);
+      await success(await status(false,[]));
+      await page.reload();
+      await expect(page.getByRole('heading',{name:'ورود به حساب'})).toBeVisible();
+      await expect(page.locator('.dashboard-modules-adaptive')).toHaveCount(0);
+      console.log('Commercial mobile browser passed: real username login, password change, re-login and revoked-session denial.');
+    } finally {
+      await browser?.close();
+      await rm(buildDir,{recursive:true,force:true});
+    }
+  }
 } finally {
   if(deno.exitCode===null){deno.kill();await once(deno,'exit');}
   gateway.close();
