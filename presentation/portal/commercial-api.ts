@@ -40,15 +40,18 @@ export async function saveCommercialKpi(profile: Record<string, string>, id?: st
   await rpc('nama_commercial_save_kpi', {p_profile:profile, p_id:id ?? null, p_expected:expected ?? null});
 }
 
+async function publicProjection(name:'nama_commercial_public_modules'|'nama_commercial_login_options',signal:AbortSignal):Promise<unknown> {
+  const {url,publishableKey} = window.__PORTAL_CONFIG__;
+  if (!url || !publishableKey) return null;
+  const endpoint = new URL(url);
+  endpoint.pathname = endpoint.pathname.replace(/\/$/,'')+'/rest/v1/rpc/'+name;
+  const response = await fetch(endpoint,{headers:{apikey:publishableKey},cache:'no-store',signal});
+  return response.ok?response.json():null;
+}
+
 // An anonymous, deployment-scoped projection for the public login only.
 export async function commercialPublicModules(signal: AbortSignal): Promise<string[]> {
-  const {url,publishableKey} = window.__PORTAL_CONFIG__;
-  if (!url || !publishableKey) return [];
-  const endpoint = new URL(url);
-  endpoint.pathname = endpoint.pathname.replace(/\/$/,'')+'/rest/v1/rpc/nama_commercial_public_modules';
-  const response = await fetch(endpoint,{headers:{apikey:publishableKey},cache:'no-store',signal});
-  if (!response.ok) return [];
-  const value:unknown = await response.json();
+  const value=await publicProjection('nama_commercial_public_modules',signal);
   return Array.isArray(value)?value.filter(id=>id==='org_chart'||id==='kpi'):[];
 }
 
@@ -66,7 +69,10 @@ export async function accountAction(body:Record<string,string>) {
   return data;
 }
 export async function commercialLoginOptions():Promise<{provider:boolean;recovery:boolean}> {
-  return rpc('nama_commercial_login_options').catch(()=>({provider:false,recovery:false}));
+  const value=await publicProjection('nama_commercial_login_options',AbortSignal.timeout(4000)).catch(()=>null);
+  if(!value||typeof value!=='object')return {provider:false,recovery:false};
+  const provider='provider' in value&&value.provider===true;
+  return {provider,recovery:provider&&'recovery' in value&&value.recovery===true};
 }
 
 export function commercialAssistant(domain:'chart'|'kpi'|'personal'|'help') {
