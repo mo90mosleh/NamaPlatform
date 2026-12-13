@@ -6,3 +6,5 @@ presentation/pages/
 presentation/test-results/
 presentation/playwright-report/
 presentation/commercial-pages/
+!deployment/self-hosted/.env.example
+deployment/self-hosted/instance/

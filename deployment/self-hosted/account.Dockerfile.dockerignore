@@ -1,0 +1,13 @@
+**
+!presentation/
+!presentation/supabase/
+!presentation/supabase/functions/
+!presentation/supabase/functions/nama-accounts/
+!presentation/supabase/functions/nama-accounts/policy.ts
+!presentation/supabase/functions/nama-commercial-accounts/
+!presentation/supabase/functions/nama-commercial-accounts/deno.json
+!presentation/supabase/functions/nama-commercial-accounts/deno.lock
+!presentation/supabase/functions/nama-commercial-accounts/index.ts
+!deployment/
+!deployment/self-hosted/
+!deployment/self-hosted/create-admin.mjs

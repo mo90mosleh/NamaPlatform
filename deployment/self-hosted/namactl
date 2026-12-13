@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+package=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+repo=$(git -C "$package" rev-parse --show-toplevel)
+instance=$(realpath -m -- "${NAMA_INSTANCE_DIR:-$package/instance}")
+export NAMA_SOURCE=$(git -C "$repo" rev-parse HEAD)
+export NAMA_BUILD_CA_FILE=${NAMA_BUILD_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}
+command=${1:-help}
+shift || true
+umask 077
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+case "$command" in
+  help)
+    cat <<'HELP'
+Set NAMA_INSTANCE_DIR to the directory containing .env and profile.json.
+Commands: generate-secrets, smtp-password, preflight, build, init, start, stop,
+          restart, health, monitor, apply-profile, create-admin,
+          backup, verify-backup DIRECTORY, restore DIRECTORY,
+          schedule, upgrade, rollback ARTIFACT_ID
+HELP
+    exit;;
+  generate-secrets) python3 "$package/configure.py" "$instance" generate; exit;;
+  smtp-password) python3 "$package/configure.py" "$instance" smtp-password; exit;;
+esac
+
+exports=$(python3 "$package/configure.py" "$instance" exports)
+eval "$exports"
+# Use the selected Docker context. An explicit local socket can be supplied by the operator.
+compose() { docker compose --env-file /dev/null -f "$package/compose.yaml" -p "$NAMA_PROJECT" "$@"; }
+pg() { compose exec -T -u postgres db psql -X -v ON_ERROR_STOP=1 -U postgres -d "$NAMA_DB_NAME" "$@"; }
+static_release() { printf "%s-%s\n" "$NAMA_SOURCE" "$(sha256sum "$NAMA_STATE/connection.json" | cut -c1-12)"; }
+checked_db() {
+  pg -Atq -v instance="$NAMA_INSTANCE_ID" -v deployment="$NAMA_DEPLOYMENT_ID" -v organization="$NAMA_ORG_ID" <<'SQL' >/dev/null
+select 1 / count(*)::integer from nama_instance.identity
+where instance_id=:'instance'::uuid and organization_id=:'organization'::uuid and deployment_id=:'deployment';
+SQL
+}
+wait_db() { compose up -d --wait --wait-timeout 120 db; checked_db; }
+ca_options() {
+  curl_ca=()
+  if [[ "$NAMA_MODE" == local ]]; then
+    compose exec -T gateway cat /data/caddy/pki/authorities/local/root.crt > "$NAMA_STATE/local-root.crt"
+    curl_ca=(--cacert "$NAMA_STATE/local-root.crt")
+  fi
+}
+health() {
+  ca_options
+  for path in healthz auth/v1/health rest/v1/rpc/nama_commercial_public_modules; do
+    curl --silent --show-error --fail --max-time 8 "${curl_ca[@]}" "$NAMA_ORIGIN/$path" >/dev/null
+  done
+  curl --silent --show-error --fail --max-time 8 "${curl_ca[@]}" -X OPTIONS -H "Origin: $NAMA_ORIGIN" \
+    "$NAMA_ORIGIN/functions/v1/nama-commercial-accounts" >/dev/null
+  printf 'HTTPS, Auth, REST and account handler responded.\n'
+  compose ps
+}
+initialize() {
+  wait_db
+  compose up -d --wait --wait-timeout 120 auth
+  python3 "$package/db/migrate.py" |
+    pg -v instance="$NAMA_INSTANCE_ID" -v deployment="$NAMA_DEPLOYMENT_ID" -v organization="$NAMA_ORG_ID"
+  pg -q -v organization="$NAMA_ORG_ID" -v name="$NAMA_ORG_NAME" -v deployment="$NAMA_DEPLOYMENT_ID" <<'SQL'
+begin;
+select pg_advisory_xact_lock(761911303);
+insert into public.organizations(id,name,display_name) values(:'organization', :'name', :'name') on conflict(id) do nothing;
+insert into nama_commercial.deployment(deployment_id,organization_id) values(:'deployment',:'organization') on conflict(deployment_id) do nothing;
+select 1 / count(*)::integer from nama_commercial.deployment where deployment_id=:'deployment' and organization_id=:'organization';
+notify pgrst, 'reload schema';
+commit;
+SQL
+}
+apply_profile() {
+  checked_db
+  local generation sql
+  generation=$(pg -Atqc 'select generation from nama_commercial.deployment')
+  [[ "$generation" =~ ^[0-9]+$ ]] || die 'Initialize the deployment first.'
+  sql=$(docker run --rm --network none \
+    -v "$repo/presentation:/src:ro" -v "$NAMA_STATE/policy.json:/policy.json:ro" \
+    node:24.11.1-bookworm-slim node /src/scripts/compile-commercial-policy.mjs \
+    commercial "$NAMA_DEPLOYMENT_ID" "$NAMA_ORG_ID" "$generation" /policy.json)
+  # The compiler emits unavailable when validation fails. Keep the existing policy in that case.
+  [[ "$sql" == *"decode('636f6e66696775726564','hex')"* ]] || die 'Policy is unavailable. Correct the compiler errors before applying it.'
+  {
+    printf 'begin;\n%s\n' "$sql"
+    cat <<'SQL'
+update nama_commercial.deployment
+set account_provider=true, account_recovery=:'recovery'::boolean,
+    readiness=jsonb_build_object(
+      'assistant.namayar', nama_commercial.available(organization_id,'assistant.namayar'),
+      'admin.namasaz.org_chart', nama_commercial.available(organization_id,'admin.namasaz.org_chart'),
+      'admin.namasaz.kpi', nama_commercial.available(organization_id,'admin.namasaz.kpi'),
+      'kpi.power_bi', :'reports'::boolean
+    )
+where deployment_id=:'deployment' and organization_id=:'organization';
+commit;
+SQL
+  } | pg -v recovery="$NAMA_RECOVERY" -v reports="$NAMA_POWER_BI" -v deployment="$NAMA_DEPLOYMENT_ID" -v organization="$NAMA_ORG_ID"
+}
+activate() {
+  local revision=$1
+  [[ "$revision" =~ ^[a-f0-9]{40}-[a-f0-9]{12}$ && -f "$NAMA_INSTANCE/site/$revision/index.html" ]] || die 'Static release is missing.'
+  python3 - "$NAMA_INSTANCE/site" "$revision" <<'PY'
+from pathlib import Path
+import os, sys
+site=Path(sys.argv[1])
+pending=site/(".switch-"+str(os.getpid()))
+pending.symlink_to(sys.argv[2])
+pending.replace(site/"current")
+PY
+}
+build() {
+  "$package/build-frontend.sh" "$repo" "$NAMA_SOURCE" "$NAMA_INSTANCE" "$(static_release)"
+  compose build account
+}
+start() {
+  [[ -f "$NAMA_INSTANCE/site/current/index.html" ]] || die 'Build and activate the static artifact before startup.'
+  initialize
+  if [[ "$(pg -Atqc 'select generation from nama_commercial.deployment')" == 0 ]]; then apply_profile; fi
+  compose up -d --wait --wait-timeout 120
+  health
+}
+preflight() {
+  command -v docker >/dev/null || die 'Install Docker Engine and its Compose plugin.'
+  command -v curl >/dev/null || die 'Install curl.'
+  command -v flock >/dev/null || die 'Install util-linux for flock.'
+  docker info --format 'Docker Engine {{.ServerVersion}}'
+  local version
+  version=$(docker compose version --short)
+  [[ "$version" =~ ^v?([0-9]+)\.([0-9]+) ]] &&
+    (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 30) )) ||
+    die 'Docker Compose 2.30 or later is required.'
+  printf 'Docker Compose %s
+' "$version"
+  compose config -q
+  local existing
+  existing=$(compose ps --status running -q gateway)
+  python3 - "$existing" <<'PY'
+import os, platform, shutil, socket, sys
+from pathlib import Path
+env=os.environ
+os_release=Path("/etc/os-release").read_text()
+local=env["NAMA_MODE"]=="local"
+if not local and ('ID=ubuntu' not in os_release or 'VERSION_ID="24.04"' not in os_release):
+    sys.exit("Public target requires Ubuntu Server 24.04 LTS.")
+if platform.machine() not in ("x86_64","aarch64"):
+    sys.exit("Use an AMD64 or ARM64 host.")
+memory=int(Path("/proc/meminfo").read_text().split()[1])//1024
+disk=shutil.disk_usage(env["NAMA_INSTANCE"]).free//(1024**3)
+if memory < (1800 if local else 3500) or disk < (2 if local else 10):
+    sys.exit("Insufficient available capacity at the instance location.")
+if not sys.argv[1]:
+    for value in ("NAMA_HTTP_PORT","NAMA_HTTPS_PORT"):
+        with socket.socket() as test:
+            test.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            test.bind((env["NAMA_BIND_IP"],int(env[value])))
+print(f"Host {platform.machine()}, RAM {memory} MiB, instance disk {disk} GiB free")
+PY
+  if compose ps --status running -q db | grep -q .; then checked_db; else compose ps -a; fi
+}
+create_admin() {
+  checked_db
+  local payload user_id
+  payload=$(python3 - <<'PY'
+import getpass,json,re,unicodedata
+email=getpass.getpass("Administrator email: ").strip().lower()
+if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",email):
+    raise SystemExit("Supply a valid email address.")
+password=getpass.getpass("Initial administrator password: ")
+if (len(password)<12 or len(password.encode())>72 or not any(c.isalpha() for c in password)
+        or not any(unicodedata.category(c).startswith("N") for c in password)
+        or password!=getpass.getpass("Confirm password: ")):
+    raise SystemExit("Passwords must match, have a letter and a number, and use 12 characters to 72 bytes.")
+print(json.dumps({"email":email,"password":password}))
+PY
+  )
+  user_id=$(printf '%s' "$payload" | compose exec -T account deno run --cached-only \
+    --allow-env=SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY --allow-net=gateway:8081 /app/create-admin.mjs)
+  unset payload
+  pg -q -v member="$user_id" -v org="$NAMA_ORG_ID" <<'SQL'
+insert into public.portal_memberships(organization_id,user_id,role)
+select :'org', id, 'ADMIN' from auth.users where id=:'member'::uuid and email_confirmed_at is not null;
+SQL
+  printf 'Administrator created and linked.\n'
+}
+case "$command" in
+  preflight) preflight;;
+  build) build; if [[ ! -e "$NAMA_INSTANCE/site/current" ]]; then activate "$(static_release)"; fi;;
+  init) initialize;;
+  start) start;;
+  stop) compose stop;;
+  restart) checked_db; compose stop; compose up -d --wait --wait-timeout 120; health;;
+  health) health;;
+  apply-profile) health; apply_profile;;
+  create-admin) create_admin;;
+  monitor)
+    free -m
+    df -h "$NAMA_INSTANCE"
+    compose ps
+    ids=$(compose ps -q)
+    if [[ -n "$ids" ]]; then
+      readarray -t containers <<< "$ids"
+      docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}\t{{.BlockIO}}' "${containers[@]}"
+      docker inspect --format '{{.Name}} restarts={{.RestartCount}} status={{.State.Status}}{{if .State.Health}} health={{.State.Health.Status}}{{end}}' "${containers[@]}"
+    fi
+    checked_db
+    pg -Atqc 'select pg_size_pretty(pg_database_size(current_database()))';;
+  backup|verify-backup|restore|schedule)
+    # Sourced only to share this instance's guarded Docker and database functions.
+    source "$package/database-operations.sh"
+    case "$command" in
+      backup) backup;;
+      verify-backup) verify_backup "${1:?Supply the backup directory}";;
+      restore) restore "${1:?Supply the backup directory}";;
+      schedule) schedule;;
+    esac;;
+  upgrade)
+    checked_db
+    old=$(readlink "$NAMA_INSTANCE/site/current")
+    "$package/namactl" backup
+    build
+    compose stop gateway account rest
+    initialize
+    activate "$(static_release)"
+    if ! compose up -d --wait --wait-timeout 120 || ! health; then
+      compose stop gateway
+      activate "$old"
+      die 'Static artifact restored. Inspect service status before resuming traffic.'
+    fi;;
+  rollback)
+    previous=${1:?Supply the prior release directory name}
+    [[ "$previous" =~ ^[a-f0-9]{40}-[a-f0-9]{12}$ && -f "$NAMA_INSTANCE/site/$previous/index.html" ]] ||
+      die 'Previous static release is missing.'
+    export NAMA_SOURCE=${previous%%-*}
+    docker image inspect "$NAMA_PROJECT-account:$NAMA_SOURCE" >/dev/null ||
+      die 'Previous account-handler image is missing.'
+    compose stop gateway
+    compose up -d --no-build --wait --wait-timeout 90 account
+    activate "$previous"
+    compose up -d --wait --wait-timeout 90 gateway
+    health;;
+
+  *) die "Unknown operation: $command";;
+esac

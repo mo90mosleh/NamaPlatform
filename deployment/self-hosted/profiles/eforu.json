@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "revision": "1",
+  "entitledModules": ["org_chart", "kpi"],
+  "enabledModules": ["org_chart", "kpi"],
+  "enabledCapabilities": ["assistant.namayar", "admin.namasaz", "admin.namasaz.org_chart", "admin.namasaz.kpi", "core.tours"],
+  "enabledIntegrations": []
+}

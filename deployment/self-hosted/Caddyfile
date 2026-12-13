@@ -1,0 +1,53 @@
+(apis) {
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+}
+
+{$NAMA_DOMAIN} {
+	import {$NAMA_TLS_FILE}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	import {$NAMA_RECOVERY_FILE}
+	import apis
+	handle /functions/v1/nama-commercial-accounts {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy account:8000
+	}
+	handle /login {
+		redir * "/#/login" 302
+	}
+	handle /healthz {
+		respond "ready" 200
+	}
+	handle {
+		root * /srv/current
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@html not path /assets/*
+		header @html Cache-Control "no-store"
+		file_server
+	}
+}
+
+# Backend-only gateway for the SDK in the account handler. Port 8081 is unpublished.
+:8081 {
+	import apis
+	handle /recovery.html {
+		root * /etc/nama
+		file_server
+	}
+	handle /healthz {
+		respond "ready" 200
+	}
+	handle {
+		respond 404
+	}
+}

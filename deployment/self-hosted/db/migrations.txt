@@ -1,0 +1,13 @@
+deployment/self-hosted/db/auth-helpers.sql
+presentation/schema.sql
+presentation/security.sql
+presentation/portal/pages-auth.sql
+presentation/portal/kpi-org-links.sql
+presentation/supabase/commercial/01-kpi-storage.sql
+presentation/supabase/commercial/02-entitlements.sql
+presentation/supabase/commercial/03-rpc-boundary.sql
+presentation/supabase/commercial/04-public-capabilities.sql
+presentation/supabase/commercial/05-accounts.sql
+presentation/supabase/commercial/06-namayar.sql
+presentation/supabase/commercial/07-namasaz.sql
+presentation/supabase/commercial/08-reports.sql
