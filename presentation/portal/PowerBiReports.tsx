@@ -28,8 +28,8 @@ function embedUrl(value: string) {
   return url?.origin === 'https://app.powerbi.com' && /^\/(reportEmbed|dashboardEmbed|view)\/?$/i.test(url.pathname) ? url.href : null;
 }
 
-export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, controls}: {
-  reportId?: string; reports: PowerBiReport[]; canManage: boolean; controls: HTMLElement|null;
+export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, controls, commercial}: {
+  reportId?: string; commercial?:boolean; reports: PowerBiReport[]; canManage: boolean; controls: HTMLElement|null;
   onAdd: (report: PowerBiReport) => Promise<boolean>; onDelete: (report: PowerBiReport) => Promise<boolean>;
 }) {
   const [videoReport,setVideoReport]=useState<PowerBiReport|null>(null);
@@ -69,9 +69,9 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
   }
 
   return <>
-    {canManage && controls && createPortal(<EditAction icon={Plus} label="افزودن داشبورد" expanded={adding}
+    {canManage && controls && createPortal(<EditAction icon={Plus} label={adding ? "انصراف" : "افزودن داشبورد"} secondary={adding} expanded={adding}
       onClick={()=>{setAdding(!adding);setError('');}}/>, controls)}
-    {adding && canManage && <form className="panel kpi-form" onSubmit={submit}>
+    {adding && canManage && <form className="panel kpi-form kpi-inline-panel" aria-label="افزودن داشبورد" onSubmit={submit}>
       <label>نام داشبورد<input name="name" required maxLength={120}/></label>
       <label>حوزه<input name="area" maxLength={60}/></label>
       <label>توضیح کوتاه<input name="description" maxLength={240}/></label>
@@ -80,6 +80,7 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
       <button className="primary" disabled={pending}>ذخیره داشبورد</button>
       {error && <p role="alert" className="alert error">{error}</p>}
     </form>}
+    <div className="kpi-inline-background" inert={adding && canManage}>
     {reports.length ? <div className="power-bi-grid" aria-label="داشبوردهای Power BI">
       {reports.map(report => {
 
@@ -90,12 +91,13 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
             <span><PowerBiIcon size={23}/><small>{report.area ?? 'Power BI'}</small></span>
             <strong>{report.name}</strong>{report.description && <span className="power-bi-description">{report.description}</span>}
           </button>
-          <button type="button" className="secondary power-bi-guide" onClick={()=>{setVideoError('');setVideoReport(report);}}>
+          {(!commercial||report.guide)&&<button type="button" className="secondary power-bi-guide" onClick={()=>{setVideoError('');setVideoReport(report);}}>
            <Video size={16}/>راهنمای داشبورد
-          </button>
+          </button>}
         </article>;
       })}
     </div> : <p className="empty-inline">هنوز داشبوردی ثبت نشده است.</p>}
+    </div>
     {canManage&&deleteTarget&&<Modal label="تأیید حذف داشبورد" className="panel report-delete-dialog" onClose={()=>{if(!pending)setDeleteTarget(null);}}>
       <h2>حذف داشبورد</h2>
       <p>داشبورد «{deleteTarget.name}» از فهرست نما حذف شود؟</p>
@@ -111,7 +113,7 @@ export function PowerBiReports({reports, canManage, onAdd, onDelete, reportId, c
     {selectedId && !selected && <p className="empty-inline">داشبورد در دسترس نیست.</p>}
     {selected && <Modal label={selected.name} className="panel power-bi-dialog" onClose={()=>setSelectedId('')}>
       <header><h2>{selected.name}</h2><button type="button" className="secondary" onClick={()=>setSelectedId('')}>بستن</button></header>
-      {selected.description && <p>{selected.description}</p>}
+      {selected.description && <p>{selected.description}</p>}{commercial&&<p>مشاهدهٔ گزارش به ورود و مجوز دسترسی در Power BI نیاز دارد.</p>}
       {source ? <iframe className="power-bi-frame" src={source} title={selected.name} allow="fullscreen"/> :
         <small>نمونهٔ دمو</small>}
     </Modal>}

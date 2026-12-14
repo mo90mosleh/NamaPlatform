@@ -1,3 +1,4 @@
+import {applyDemoKpiV110,demoKpiShared,readDemoKpiCatalogV110} from './demo-kpi-v110';
 import {accountRequest} from './account-lifecycle';
 import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
 import {loadDemoPerson} from './DemoAccounts';
@@ -30,7 +31,7 @@ async function loadDemo(data: Data) {
  const objectives = cycle && shared ? okr.portfolio.objectives.filter(g=>g.cycleId===cycle.id) : [];
  const overview = shared ? {...okr.portfolio, cycles:cycle?[cycle]:[], objectives,
   keyResults:okr.portfolio.keyResults.filter(k=>objectives.some(g=>g.id===k.objectiveId)), wholeOrg:true, unitIds:[]} : undefined;
- return {...scoped, okr, myGoals:myGoals ?? overview};
+ return applyDemoKpiV110({...scoped, ...(demoKpiShared()?await readDemoKpiCatalogV110():{}), okr, myGoals:myGoals ?? overview});
 }
 
 export async function loadSignedInDemo(): Promise<Data | null> {

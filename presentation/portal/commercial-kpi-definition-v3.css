@@ -1,0 +1,22 @@
+.review-definition-form > h2,
+.review-definition-form > .review-definition-wide,
+.review-definition-form > [role='alert'] { grid-column: 1 / -1; }
+.review-definition-form > h2 { margin: 0 0 .25rem; }
+.review-definition-form > label,
+.review-definition-form > .review-position-field { min-width: 0; align-self: start; }
+.review-definition-form textarea { min-block-size: 4.5rem; }
+.review-position-field { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.review-position-picker > summary { cursor: pointer; list-style: none; display: block; position: relative; min-height: 44px; padding: 10px 12px; padding-inline-end: 32px; border: 1px solid var(--line); border-radius: var(--radius-control, 10px); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; background: var(--surface, #fff); }
+.review-position-picker > summary::-webkit-details-marker { display:none; }
+.review-position-picker > summary::after { content: '⌄'; position: absolute; inset-inline-end: 12px; }
+.review-position-picker[open] > summary::after { content: '⌃'; }
+.review-position-options { display: grid; gap: 3px; margin-top: 5px; max-block-size: 11rem; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-control, 10px); }
+.review-position-options > button { justify-content: flex-start; text-align: start; min-height: 38px; gap: 8px; }
+.review-position-options > button > span { inline-size: 1em; flex: 0 0 1em; }
+.review-position-options > button[aria-pressed='true'] { background: color-mix(in srgb, var(--brand) 13%, white); border-color: var(--brand); }
+.review-scope-search { display:flex; flex-wrap:wrap; gap:5px; margin-block:5px; }
+.review-scope-search > input { flex:1 1 11rem; min-width:0; }
+.review-scope-chips { display:flex; flex-wrap:wrap; gap:5px; }
+.review-scope-chips > button { border-radius:999px; padding:3px 8px; min-height:30px; }
+.review-definition-form .commercial-kpi-adoption { display:flex; flex-direction:row; align-items:start; }
+.review-definition-form .commercial-kpi-adoption input { flex:none; width:auto; }

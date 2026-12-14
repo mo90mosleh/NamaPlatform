@@ -63,7 +63,7 @@ async function capture(page, info, name) {
 test('responsive route /dashboard', async ({page}, info) => {
   await mountDemo(page);
   await page.goto('/#/dashboard');
-  await expect(page.locator('#main-sidebar .nama-version')).toHaveText('v1.0.1');
+  await expect(page.locator('#main-sidebar .nama-version')).toHaveText('v1.1.0');
   const goal = page.locator('.dashboard-goal summary').first();
   await expect(goal).toBeVisible();
   for (const [width, height] of sizes) {
@@ -172,7 +172,7 @@ test('responsive route /organization/chart', async ({page}, info) => {
 test('login and recovery controls remain accessible in a short mobile viewport', async ({page}, info) => {
   await page.setViewportSize({width: 320, height: 480});
   await page.goto('/');
-  await expect(page.locator('.demo-login-page .nama-version')).toHaveText('v1.0.1');
+  await expect(page.locator('.demo-login-page .nama-version')).toHaveText('v1.1.0');
   const slider = page.locator('.demo-login-page .dashboard-tour');
   await expect(slider).toBeVisible();
   await slider.getByRole('button', {name:'توقف اسلایدر'}).click();
@@ -437,8 +437,10 @@ test('Power BI cancel and confirm affect only the registry card and survive relo
   await expect(add.locator('svg.lucide-plus')).toHaveCount(1);
   await add.click();
   await expect(page.getByLabel('نام داشبورد')).toBeVisible();
-  await add.click();
+  await expect(page.locator('.kpi-inline-background[inert] .power-bi-grid')).toHaveCount(1);
+  await page.locator('.module-toolbar').getByRole('button',{name:'انصراف',exact:true}).click();
   await expect(page.getByLabel('نام داشبورد')).toHaveCount(0);
+  await expect(page.locator('.kpi-inline-background[inert] .power-bi-grid')).toHaveCount(0);
   const card = 'فروش و سفارش‌ها';
   const remove = page.getByRole('button',{name:'حذف داشبورد '+card});
   const confirm = page.getByRole('dialog',{name:'تأیید حذف داشبورد'});

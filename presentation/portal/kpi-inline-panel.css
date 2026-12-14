@@ -1,0 +1,15 @@
+.kpi-inline-background { display:contents; }
+.kpi-inline-background[inert] {
+  display:block;
+  opacity:.46;
+  pointer-events:none;
+  user-select:none;
+  min-inline-size:0;
+}
+.kpi-inline-panel { min-inline-size:0; }
+.kpi-inline-panel > .panel { scroll-margin-block:12px; }
+.kpi-inline-trigger { flex-shrink:0; white-space:nowrap; }
+@media (max-width:760px) {
+  .kpi-inline-panel .kpi-form label { min-width:0; flex:1 1 155px; }
+  .kpi-inline-panel .kpi-form input { max-width:100%; min-width:0; }
+}

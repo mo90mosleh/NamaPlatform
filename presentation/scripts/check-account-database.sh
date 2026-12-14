@@ -11,5 +11,10 @@ cat tests/account-lifecycle-bootstrap.sql \
   supabase/migrations/20261130202600_nama_demo_my_goals.sql \
   supabase/migrations/20261130203000_nama_demo_login_gate.sql \
   supabase/migrations/20261205180827_nama_account_lifecycle.sql \
-  tests/account-lifecycle.sql |
+  tests/account-lifecycle.sql \
+  tests/demo-shared-kpi-fixture.sql \
+  supabase/migrations/20261214223400_nama_demo_shared_kpi_v110.sql \
+  tests/demo-shared-kpi-write.sql \
+  tests/demo-shared-kpi-profile.sql \
+  tests/demo-shared-kpi-read.sql |
   docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres -d "$database"
