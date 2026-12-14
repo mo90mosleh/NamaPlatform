@@ -1,0 +1,32 @@
+.chart-overflow {
+  position:fixed; z-index:2000; display:grid; overflow:auto;
+  width:min(268px,calc(100vw - 16px)); max-height:calc(100dvh - 16px);
+  color:var(--ink,#1c3439); background:var(--surface,#fff);
+  border:1px solid var(--line,#d7e2e4); border-radius:14px;
+  padding:0 10px 8px; box-sizing:border-box; box-shadow:0 10px 30px #102e392b;
+  font-size:.82rem; text-align:start;
+}
+.chart-overflow-title {
+  display:flex; gap:7px; align-items:center;
+  min-height:40px; margin-inline:-10px; padding-inline:12px;
+  color:var(--ink,#1c3439); background:#f0f6f7; border-bottom:1px solid #e0e9eb; font-weight:700;
+}
+.chart-overflow-sizing { padding-block:8px; }
+.chart-overflow-sizing .review-resize-options { width:auto; padding:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.chart-overflow-sizing .review-resize-options label { min-width:0; color:var(--muted,#547077); }
+.chart-overflow-sizing select {
+  color:var(--ink,#1c3439); background:#f7fafb; border:1px solid #dce5e7;
+  border-radius:8px; padding:3px 4px; font-size:.76rem; height:37px;
+}
+.chart-overflow-order { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:5px 0 8px; }
+.chart-overflow-order small { grid-column:1/-1; color:var(--muted,#547077); }
+.chart-overflow button {
+  display:flex; align-items:center; justify-content:center; gap:6px; min-height:38px; min-width:0;
+  color:inherit; border:1px solid #e2e9eb; border-radius:8px; background:#fff; font:inherit; cursor:pointer;
+}
+.chart-overflow button:hover:not(:disabled) { background:#edf5f6; }
+.chart-overflow button:disabled { opacity:.48; cursor:default; }
+.chart-overflow-danger { border-top:1px solid #e0e9eb; padding-top:7px; }
+.chart-overflow-danger button { width:100%; justify-content:flex-start; padding-inline:8px; border-color:transparent; color:#9d3535; }
+.chart-overflow-danger button:hover:not(:disabled) { background:#fff1ef; }
+.chart-overflow :is(button,select):focus-visible { outline:2px solid #367681; outline-offset:1px; }

@@ -1,0 +1,114 @@
+
+.commercial-kpi-entry-v3 .review-select,.commercial-kpi-entry-v3 .kp-inline {display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;}
+.commercial-kpi-entry-v3 .review-choices input[type=checkbox] {width:auto;min-height:0;}
+.commercial-kpi-entry-v3 .review-choices summary {cursor:pointer;font-size:.82rem;padding-block:5px;}
+.commercial-kpi-entry-v3 .process-workspace-tabs {
+  margin-bottom: 10px;
+}
+.commercial-kpi-entry-v3 .kpi-form > label {
+  flex: 1 1 145px;
+}
+.commercial-kpi-entry-v3 .kpi-form select {
+  min-width: 0;
+  width: 100%;
+}
+.commercial-kpi-entry-v3 .review-excel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+}
+.commercial-kpi-entry-v3 .review-excel section {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.commercial-kpi-entry-v3 .review-excel h2,.commercial-kpi-entry-v3 .review-excel p {
+  margin: 0;
+}
+.commercial-kpi-entry-v3 .review-select select {
+  flex: 1 1 145px;
+}
+.commercial-kpi-entry-v3 .review-choices {
+  max-height: 12rem;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.commercial-kpi-entry-v3 .review-choices label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+.commercial-kpi-entry-v3 .review-file {
+  border: 1px dashed var(--line);
+  padding: 24px;
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  cursor: pointer;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.commercial-kpi-entry-v3 .review-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.commercial-kpi-entry-v3 .review-file:focus-within {
+  outline: 2px solid var(--ink);
+}
+.commercial-kpi-entry-v3 .review-excel-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+.commercial-kpi-entry-v3 .review-excel-dates .kpi-date-picker { min-inline-size: 0; width: 100%; }
+.commercial-kpi-entry-v3 .review-excel-dates summary { min-inline-size: 0; width: 100%; box-sizing: border-box; }
+.commercial-kpi-entry-v3 .review-excel-dates summary bdi { white-space: nowrap; }
+.commercial-kpi-entry-v3 .review-excel-frequency {
+  color: #355a61;
+  background: #eaf3f3;
+  border-radius: 99px;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+.commercial-kpi-entry-v3 .review-excel-template-count { display: grid; gap: 2px; color: #4d666b; font-size: .79rem; }
+.commercial-kpi-entry-v3 .review-excel-template-count strong { color: #195754; }
+@media (max-width: 430px) {
+.commercial-kpi-entry-v3 .review-excel-dates summary { padding-inline: 6px; gap: 4px; font-size: .79rem; }
+.commercial-kpi-entry-v3 .review-excel-dates summary svg { flex: 0 0 13px; }
+.commercial-kpi-entry-v3 .review-excel-dates .kpi-date-label { display: none; }
+.commercial-kpi-entry-v3 .review-excel-dates .kpi-date-short-label { display: inline !important; }
+}
+.commercial-kpi-entry-v3 .review-excel-results {
+  border-block-start: 1px solid var(--line,#dbe4e5);
+  padding-block-start: 10px;
+}
+.commercial-kpi-entry-v3 .review-excel-results h3 { margin: 0; font-size: .95rem; }
+.commercial-kpi-entry-v3 .review-excel-result-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.commercial-kpi-entry-v3 .review-excel-result-counts li {
+  border-radius: 8px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 7px;
+  font-size: .75rem;
+  color: #355a61;
+  background: #eaf3f3;
+}
+.commercial-kpi-entry-v3 .review-excel-result-counts li[data-state="خطا"] { background: #fff0ef; color: #8c3232; }
+.commercial-kpi-entry-v3 .review-excel-results-scroll { overflow: auto; max-block-size: min(290px, 42dvh); }
+.commercial-kpi-entry-v3 .review-excel-results table { min-inline-size: 0; }
+.commercial-kpi-entry-v3 .review-excel-results :is(td,.commercial-kpi-entry-v3 th) { white-space: normal; overflow-wrap: anywhere; }

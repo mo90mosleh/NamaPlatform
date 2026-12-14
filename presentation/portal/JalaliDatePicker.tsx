@@ -1,6 +1,6 @@
 import {useRef, useState} from 'react';
 import {CalendarDays} from 'lucide-react';
-import {isoToJalaliInput, jalaliToIso, normalizePersianDigits} from './okr/persian-cycle-dates';
+import {isoToJalaliInput, jalaliToIso, normalizePersianDigits} from './persian-dates';
 import {number} from './ui';
 
 const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];

@@ -1,0 +1,14 @@
+.commercial-kpi-profile-actions {display:inline-flex; flex:0 0 auto; align-items:center; flex-wrap:nowrap; gap:6px;}
+.commercial-kpi-profile-actions > button {white-space:nowrap;}
+.commercial-kpi-profile-series {min-inline-size:0;}
+.commercial-kpi-profile-series select {max-inline-size:100%;}
+.commercial-kpi-profile-periods {max-block-size:24rem; overflow:auto;}
+.commercial-kpi-profile-target .kpi-form > * {grid-column:1/-1;}
+.commercial-kpi-profile-history {margin-block-start:12px; border-block-start:1px solid var(--line); padding-block-start:10px;}
+.commercial-kpi-profile-history summary {cursor:pointer;font-weight:600;}
+.commercial-kpi-profile-history .table-wrap {max-block-size:16rem; overflow:auto;}
+.commercial-kpi-profile-history table {min-inline-size:0;}
+@media (max-width:760px) {
+  .commercial-kpi-profile-actions > button {gap:4px;padding-inline:8px;}
+  .commercial-kpi-profile-actions svg {flex:0 0 14px;}
+}

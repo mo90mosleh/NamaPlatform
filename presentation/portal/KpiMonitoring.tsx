@@ -1,3 +1,7 @@
+import {demoKpiV110,demoKpiShared} from './demo-kpi-v110';
+import {CommercialKpiDashboardV4} from './CommercialKpiDashboardV4';
+import {CommercialKpiEntryV3} from './CommercialKpiEntryV3';
+import './kpi-inline-panel.css';
 import {requireDemoAdmin} from './demo-auth';
 import {mayViewReports} from './demo-access';
 import {useDemoPreference} from './demo-preferences';
@@ -187,10 +191,11 @@ function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurem
   </>;
 }
 
-export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode}) {
+export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: Data; refresh:()=>Promise<void>; newKpi?:()=>void; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode}) {
+  const stagedDemo=demoKpiV110();
   const targets=activeKpiTargets(loadPortfolio(data));
   const key = storageKey(data);
-  const [model, setModel] = useState(() => readMonitoring(key, initialModel(data)));
+  const [model, setModel] = useState(() => readMonitoring(key, stagedDemo ? empty : initialModel(data)));
   const preference = useDemoPreference<Card>(data.user.personId, 'kpi-cards', value =>
     Array.isArray(value) ? value.filter(card => card && typeof card.id === 'string'
       && typeof card.kpiId === 'string' && Object.hasOwn(charts, card.kind)) : model.cards);
@@ -225,14 +230,14 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
     (!start || date >= start) && (!end || date <= end));
 
   useEffect(() => {
-    const sync = (event: StorageEvent) => { if (event.key === key || event.key === null) setModel(readMonitoring(key, initialModel(data))); };
+    const sync = (event: StorageEvent) => { if (event.key === key || event.key === null) setModel(readMonitoring(key, stagedDemo ? empty : initialModel(data))); };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, [key]);
 
   function update(change: (saved: Model) => Model, success: string) {
     try {
-      const next = change(readMonitoring(key, initialModel(data)));
+      const next = change(readMonitoring(key, stagedDemo ? empty : initialModel(data)));
       localStorage.setItem(key, JSON.stringify(next));
       setModel(next);
       setMessage({text: success});
@@ -295,18 +300,22 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
       </nav>
       {tab === 'power-bi' && <div className="report-toolbar-actions" ref={setReportActions}/>}
-      {tab === 'dashboard' && <div className="kpi-date-filters">
+      {tab === 'dashboard' && !stagedDemo && <div className="kpi-date-filters">
         <JalaliDatePicker label="از تاریخ" shortLabel="از" value={start} onChange={setStart}/>
         <JalaliDatePicker label="تا تاریخ" shortLabel="تا" value={end} onChange={setEnd}/>
         <button type="button" className="secondary kpi-clear-dates" disabled={!start&&!end}
           aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
           onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
       </div>}
+      {tab==='profiles'&&newKpi&&<button type="button" className="primary" disabled={entryOpen} onClick={newKpi}><Plus size={16}/>شاخص جدید</button>}
       {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
-        onClick={()=>setEntryOpen(!entryOpen)}><Save size={16}/>ثبت مقادیر</button>}
+        onClick={()=>setEntryOpen(!entryOpen)}>{entryOpen&&stagedDemo?'انصراف':<><Save size={16}/>ثبت مقادیر</>}</button>}
     </div>
+    {stagedDemo && <p className="kpi-form-note">{demoKpiShared()?'اهداف و مقادیر جدید بین دستگاه‌ها مشترک‌اند. چیدمان شخصی در همین مرورگر می‌ماند.':'نسخهٔ آزمایشی دمو؛ مقادیر و چیدمان جدید در همین مرورگر می‌مانند.'}{' '}
+      <a href="./?legacyKpi=1#/kpis">دیدن داشبورد و سوابق قبلی</a></p>}
     {message && <p className={'alert ' + (message.error ? 'error' : 'success')} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
-    {tab === 'profiles' && entryOpen && <>
+    {tab==='profiles'&&entryOpen&&stagedDemo&&<section className="kpi-inline-panel"><CommercialKpiEntryV3 data={data} onSaved={refresh}/></section>}
+    {tab === 'profiles' && entryOpen && !stagedDemo && <>
       {admin && <form className="panel kpi-form" onSubmit={saveMeasurement}>
         <label>شاخص{selectKpi(entryKpi, id => {setEntryKpi(id);setValue('');setNote('');})}</label>
         <JalaliDatePicker label="تاریخ اندازه‌گیری" value={entryDate}
@@ -328,9 +337,10 @@ export function KpiMonitoring({data, profiles, reportId}: {data: Data; reportId?
         </details>)}
       </section>}
     </>}
-    {tab === 'profiles' && profiles(new Map(model.measurements.filter(row=>allowedKpis.has(row.kpiId))
-      .sort((a, b) => a.date.localeCompare(b.date)).map(row => [row.kpiId, current(row).value])))}
-    {tab === 'dashboard' && <>
+    {tab === 'profiles' && <div className="kpi-inline-background" inert={stagedDemo&&entryOpen}>{profiles(new Map(model.measurements.filter(row=>allowedKpis.has(row.kpiId))
+      .sort((a, b) => a.date.localeCompare(b.date)).map(row => [row.kpiId, current(row).value])))}</div>}
+    {tab==='dashboard'&&stagedDemo&&<CommercialKpiDashboardV4 data={data}/>}
+    {tab === 'dashboard' && !stagedDemo && <>
       {dateError && <p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
       {preference.error && <p role="alert" className="alert error">{preference.error}</p>}
       {!preference.disabled && !cards.length && <p className="panel empty-inline">برای ساخت داشبورد، اولین کارت را اضافه کنید.</p>}
