@@ -437,8 +437,10 @@ test('Power BI cancel and confirm affect only the registry card and survive relo
   await expect(add.locator('svg.lucide-plus')).toHaveCount(1);
   await add.click();
   await expect(page.getByLabel('نام داشبورد')).toBeVisible();
-  await add.click();
+  await expect(page.locator('.kpi-inline-background[inert] .power-bi-grid')).toHaveCount(1);
+  await page.locator('.module-toolbar').getByRole('button',{name:'انصراف',exact:true}).click();
   await expect(page.getByLabel('نام داشبورد')).toHaveCount(0);
+  await expect(page.locator('.kpi-inline-background[inert] .power-bi-grid')).toHaveCount(0);
   const card = 'فروش و سفارش‌ها';
   const remove = page.getByRole('button',{name:'حذف داشبورد '+card});
   const confirm = page.getByRole('dialog',{name:'تأیید حذف داشبورد'});
