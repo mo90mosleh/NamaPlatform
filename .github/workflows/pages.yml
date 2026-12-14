@@ -81,6 +81,15 @@ jobs:
           path: |
             presentation/test-results/
             presentation/playwright-report/
+      - name: Build the release with shared demo KPI storage
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: presentation
+        env:
+          NAMA_PUBLIC_STAGING: '1'
+          NAMA_DEMO_SHARED_KPI: '1'
+        run: |
+          npm run build
+          grep -q '"demoKpiShared":true' pages/index.html
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
