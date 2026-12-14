@@ -13,6 +13,7 @@ import {
   type Widget,
 } from './model';
 export function Configure({
+  editing,
   initial,
   defs,
   allowed,
@@ -23,6 +24,7 @@ export function Configure({
   close,
   save,
 }: {
+  editing: boolean;
   initial: Widget;
   defs: Definition[];
   allowed: Assignment[];
@@ -86,116 +88,146 @@ export function Configure({
       </div>
     );
   }
+  const title = suggested ? 'نمودار پیشنهادی' : editing ? 'ویرایش نمودار' : 'افزودن نمودار';
   return (
-    <Modal
-      label={suggested ? 'نمودار پیشنهادی' : 'تنظیمات ابزارک'}
-      className="panel kp-dialog"
-      onClose={close}
-    >
-      <header>
-        <div>
-          <small>{suggested ? 'نمودار پیشنهادی' : 'تنظیمات ابزارک'}</small>
-          <h2>{first.name}</h2>
-        </div>
-        <button className="secondary" onClick={close}>
-          بستن
-        </button>
-      </header>
-      {selector('a')}
-      <label>
-        نوع نمودار
-        <select
-          value={w.family}
-          onChange={(e) =>
-            patch({
-              family: e.target.value as Family,
-              ...(e.target.value === 'combo'
-                ? { target: 'none', b: allowed.find((a) => a.kpi === compatible[0]?.id)?.key ?? '' }
-                : {}),
-            })
-          }
-        >
-          {Object.entries(families).map(([v, n]) => (
-            <option key={v} value={v}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      {suggested && (
-        <p>
-          پیشنهاد: {families[recommended]}؛{' '}
-          {recommended === 'card'
-            ? 'برای نمایش آخرین مقدار در سری کوتاه.'
-            : recommended === 'bar'
-              ? 'برای مقایسه تعداد درخواست‌های دوره‌ها.'
-              : 'برای دنبال‌کردن تغییرات شاخص در دوره‌های متوالی.'}
-        </p>
-      )}
-      {w.family === 'combo' ? (
-        <>
-          {selector('b')}
-          <button className="secondary" disabled={!ok} onClick={() => patch({ a: w.b, b: w.a })}>
-            جابه‌جایی ستون و خط
-          </button>
-          {!ok && <p>شاخص دوم باید متفاوت، مجاز و هم‌تناوب باشد.</p>}
-        </>
+    <Modal label={title} className="panel kpi-card-settings review-dialog" onClose={close}>
+      {suggested ? (
+        <header>
+          <div>
+            <small>{title}</small>
+            <h2>{first.name}</h2>
+          </div>
+        </header>
       ) : (
-        <div className="kp-form">
-          <label>
-            نمایش هدف
-            <select
-              value={w.target}
-              onChange={(e) => patch({ target: e.target.value as Widget['target'], kr: '' })}
-            >
-              <option value="none">بدون هدف نمودار</option>
-              <option value="manual">هدف دستی این نمودار</option>
-              {krs.length > 0 && <option value="kr">نتیجه کلیدی فعال</option>}
-            </select>
-          </label>
-          {w.target === 'manual' && (
-            <label>
-              هدف دستی
-              <input
-                type="number"
-                step="any"
-                value={Number.isFinite(w.manual) ? w.manual : ''}
-                onChange={(e) => patch({ manual: e.target.valueAsNumber })}
-              />
-            </label>
-          )}
-          {w.target === 'kr' && (
-            <label>
-              نتیجه کلیدی
-              <select value={w.kr} onChange={(e) => patch({ kr: e.target.value })}>
-                <option value="">انتخاب کنید</option>
-                {krs.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.name} · {k.value}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+        <h2>{title}</h2>
       )}
-      {ok && <Chart w={w} defs={defs} rows={rows} role={role} okr={okr} />}
-      <footer>
-        <button
-          className="primary"
-          disabled={
-            !ok ||
-            (w.target === 'manual' && !Number.isFinite(w.manual)) ||
-            (w.target === 'kr' && !krs.some((k) => k.id === w.kr))
-          }
-          onClick={() => save(w)}
-        >
-          {suggested ? 'افزودن به داشبورد من' : 'ذخیره ابزارک'}
-        </button>
-        <button className="secondary" onClick={close}>
-          انصراف
-        </button>
-      </footer>
+      <div className="kpi-form">
+        {!suggested && selector('a')}
+        <label>
+          نوع نمودار
+          <select
+            value={w.family}
+            onChange={(e) =>
+              patch({
+                family: e.target.value as Family,
+                ...(e.target.value === 'combo'
+                  ? { target: 'none', b: allowed.find((a) => a.kpi === compatible[0]?.id)?.key ?? '' }
+                  : {}),
+              })
+            }
+          >
+            {Object.entries(families).map(([v, n]) => (
+              <option key={v} value={v}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        {suggested && (
+          <p>
+            پیشنهاد: {families[recommended]}؛{' '}
+            {recommended === 'card'
+              ? 'برای نمایش آخرین مقدار در سری کوتاه.'
+              : recommended === 'bar'
+                ? 'برای مقایسه تعداد درخواست‌های دوره‌ها.'
+                : 'برای دنبال‌کردن تغییرات شاخص در دوره‌های متوالی.'}
+          </p>
+        )}
+        {suggested && <small>{allowed.find((a) => a.key === w.a)?.label}</small>}
+        {ok && suggested && <Chart w={w} defs={defs} rows={rows} role={role} okr={okr} />}
+        {w.family === 'combo' ? (
+          <>
+            {selector('b')}
+            <button className="secondary" disabled={!ok} onClick={() => patch({ a: w.b, b: w.a })}>
+              جابه‌جایی ستون و خط
+            </button>
+            {!ok && <p>شاخص دوم باید متفاوت، مجاز و هم‌تناوب باشد.</p>}
+          </>
+        ) : (
+          <details className="review-options">
+            <summary>نمایش هدف</summary>
+            <div className="kp-form">
+              <label>
+                نمایش هدف
+                <select
+                  value={w.target}
+                  onChange={(e) => patch({ target: e.target.value as Widget['target'], kr: '' })}
+                >
+                  <option value="none">بدون هدف نمودار</option>
+                  <option value="manual">هدف دستی این نمودار</option>
+                  {krs.length > 0 && <option value="kr">نتیجه کلیدی فعال</option>}
+                </select>
+              </label>
+              {w.target === 'manual' && (
+                <label>
+                  هدف دستی
+                  <input
+                    type="number"
+                    step="any"
+                    value={Number.isFinite(w.manual) ? w.manual : ''}
+                    onChange={(e) => patch({ manual: e.target.valueAsNumber })}
+                  />
+                </label>
+              )}
+              {w.target === 'kr' && (
+                <label>
+                  نتیجه کلیدی
+                  <select value={w.kr} onChange={(e) => patch({ kr: e.target.value })}>
+                    <option value="">انتخاب کنید</option>
+                    {krs.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name} · {k.value}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          </details>
+        )}
+        {suggested && (
+          <details className="review-options">
+            <summary>تنظیمات بیشتر</summary>
+            {selector('a')}
+          </details>
+        )}
+        <label>
+          تم رنگی
+          <select
+            value={w.theme ?? 'ocean'}
+            onChange={(e) => patch({ theme: e.target.value as Widget['theme'] })}
+          >
+            <option value="ocean">آبی اقیانوسی</option>
+            <option value="forest">سبز جنگلی</option>
+            <option value="sunset">غروب گرم</option>
+          </select>
+        </label>
+        <label className="kpi-label-option">
+          <input
+            type="checkbox"
+            checked={w.labels ?? true}
+            onChange={(e) => patch({ labels: e.target.checked })}
+          />
+          نمایش برچسب داده
+        </label>
+
+        <footer className="kpi-card-dialog-actions">
+          <button
+            className="primary"
+            disabled={
+              !ok ||
+              (w.target === 'manual' && !Number.isFinite(w.manual)) ||
+              (w.target === 'kr' && !krs.some((k) => k.id === w.kr))
+            }
+            onClick={() => save(w)}
+          >
+            {suggested ? 'افزودن به داشبورد من' : 'ذخیره نمودار'}
+          </button>
+          <button className="secondary" onClick={close}>
+            انصراف
+          </button>
+        </footer>
+      </div>
     </Modal>
   );
 }

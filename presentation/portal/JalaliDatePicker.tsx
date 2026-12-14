@@ -13,7 +13,7 @@ function calendarMonth(value: string) {
   return {year, month};
 }
 
-export function JalaliDatePicker({label, shortLabel, value, onChange}: {
+export function JalaliDatePicker({label, shortLabel, value, onChange,disabled}: {disabled?:boolean;
   label: string; shortLabel?: string; value: string; onChange: (value: string) => void;
 }) {
   const [month, setMonth] = useState(() => calendarMonth(value));
@@ -35,7 +35,7 @@ export function JalaliDatePicker({label, shortLabel, value, onChange}: {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
     }}
     onKeyDown={event => { if (event.key === 'Escape') close(); }}>
-    <summary ref={trigger} onClick={() => setMonth(calendarMonth(value))}
+    <summary ref={trigger} aria-disabled={disabled} tabIndex={disabled?-1:undefined} onClick={e => disabled?e.preventDefault():setMonth(calendarMonth(value))}
       aria-label={shortLabel ? [label, formattedDate || 'بدون تاریخ'].join('، ') : undefined}>
       <CalendarDays size={16}/>
       <span className="kpi-date-label">{label}</span>

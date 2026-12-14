@@ -2,11 +2,11 @@ import { isoToJalaliInput, jalaliToIso, normalizePersianDigits } from '../persia
 export const frequencies = ['روزانه', 'هفتگی', 'ماهانه', 'فصلی', 'سالانه'] as const;
 export type Frequency = (typeof frequencies)[number];
 export const families = {
-  card: 'کارت شاخص',
-  line: 'نمودار خطی',
-  bar: 'نمودار ستونی',
-  combo: 'نمودار ترکیبی',
-  gauge: 'درجه‌سنج',
+  card: 'کارت شاخص (KPI Card)',
+  line: 'نمودار خطی (Line)',
+  bar: 'نمودار ستونی (Column)',
+  combo: 'نمودار ترکیبی (Combo)',
+  gauge: 'نمودار گیج (Gauge)',
 };
 export type Family = keyof typeof families;
 export type Definition = {
@@ -31,7 +31,13 @@ export type Assignment = {
   employee: string;
   label: string;
 };
-export type Measure = { key: string; period: string; value: number };
+export type Measure = {
+  key: string;
+  period: string;
+  value: number;
+  note?: string;
+  history?: { value: number; note?: string }[];
+};
 export type Target = { key: string; from: string; value: number };
 export type Widget = {
   id: string;
@@ -41,7 +47,8 @@ export type Widget = {
   target: 'none' | 'manual' | 'kr';
   manual: number;
   kr: string;
-  wide: boolean;
+  theme?: 'ocean' | 'forest' | 'sunset';
+  labels?: boolean;
 };
 export const units: Record<string, string> = { ops: 'عملیات', hq: 'ستاد' };
 export const positions = [
@@ -75,7 +82,7 @@ const names = [
 export const definitions: Definition[] = names.map((name, i) => ({
   id: 'k' + i,
   name,
-  code: 'KPI-0' + (i + 1),
+  code: 'K-0' + [1, 2, 3, 7, 5, 6][i],
   description: [
     'سهم فعالیت‌های تکمیل‌شده از برنامه مصوب دوره.',
     'تعداد درخواست‌هایی که در این دوره تکمیل شده‌اند.',
@@ -208,4 +215,33 @@ export function eligibleKrs(enabled: boolean, role: string, kpi: string) {
 }
 export function recommend(d: Definition, count: number): Family {
   return count < 2 ? 'card' : d.unit === 'درخواست' ? 'bar' : 'line';
+}
+
+// Generate each native reporting calendar once, even for many occupants.
+export function templateRows(defs: Definition[], selected: Assignment[], from: string, to: string) {
+  const calendars = new Map<Frequency, string[]>();
+  const output: string[][] = [];
+  for (const a of selected) {
+    const def = defs.find((v) => v.id === a.kpi);
+    if (!def) continue;
+    if (!calendars.has(def.frequency)) {
+      const dates: string[] = [];
+      for (let date = period(to, def.frequency); date >= from; date = previous(date, def.frequency))
+        dates.unshift(isoToJalaliInput(date));
+      calendars.set(def.frequency, dates);
+    }
+    for (const date of calendars.get(def.frequency)!) {
+      if (output.length >= 5000)
+        throw Error('حداکثر ۵۰۰۰ ردیف در هر قالب مجاز است. بازه یا تعداد تخصیص‌ها را کم کنید.');
+      output.push([
+        a.key,
+        def.name,
+        a.label.split(' · ')[1] || a.label,
+        a.employee ? a.label.split(' · ')[0] : '',
+        date,
+        '',
+      ]);
+    }
+  }
+  return output;
 }

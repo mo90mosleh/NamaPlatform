@@ -30,3 +30,21 @@ test('subject-level preview permissions distinguish viewing and entry', () => {
   assert.equal(eligibleKrs(true, 'admin', 'k0').length, 2);
   assert.equal(eligibleKrs(true, 'admin', 'k1').length, 0);
 });
+
+test('Excel template keeps 40 KPIs and 60 employee assignments distinct without resampling', async () => {
+  const { templateRows } = await import('../portal/kpi-preview/model.ts');
+  const defs = Array.from({ length: 40 }, (_, i) => ({ ...definitions[0], id: String(i) }));
+  const subjects = defs.flatMap(({ id }) =>
+    Array.from({ length: 60 }, (_, j) => ({
+      kpi: id,
+      key: id + '/' + j,
+      employee: String(j),
+      label: 'نمونه ' + j + ' · سمت',
+    })),
+  );
+  const day = period('2026-12-14', 'ماهانه');
+  const rows = templateRows(defs, subjects, day, day);
+  assert.equal(rows.length, 2400);
+  assert.equal(new Set(rows.map((r) => r[0])).size, 2400);
+  assert.throws(() => templateRows(defs, subjects, '2026-01-01', day), /۵۰۰۰/);
+});

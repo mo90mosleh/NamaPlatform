@@ -1,7 +1,29 @@
 // Bundle a separate, offline review entry. The production portal does not import it.
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
-const dir = process.argv[2] ?? 'dist/kpi-review';
+const reference = process.argv.includes('--reference');
+const dir = reference ? 'dist/kpi-reference' : (process.argv[2] ?? 'dist/kpi-review');
+
+// Recover the approved components for comparison with the same isolated fixtures and shell.
+// Only the explicit reference build needs Git history. It never writes to the source tree.
+function referenceComponents(builder) {
+  const revision = 'b6cf8b351883dde0751dd161b9e3f9f20c82f9e8';
+  const source = (name) =>
+    execFileSync('git', ['show', revision + ':presentation/portal/' + name + '.tsx'], { encoding: 'utf8' });
+  const app = source('App');
+  const imports = readFileSync('portal/KPIList.tsx', 'utf8').split('export function KPIList')[0];
+  const list = app.slice(app.indexOf('function KPIList('), app.indexOf('function SettingsPage('));
+  builder.onLoad({ filter: /\/(KPIList|KpiMonitoring|ManualKpiForm|JalaliDatePicker)\.tsx$/ }, ({ path }) => {
+    const name = path.split('/').pop().split('.')[0];
+    const contents =
+      name === 'KPIList'
+        ? imports + 'export ' + list
+        : source(name).replace('function Chart({kpi', 'export function Chart({kpi');
+    return { loader: 'tsx', contents };
+  });
+}
 await mkdir(dir, { recursive: true });
 await build({
   entryPoints: ['portal/kpi-preview/main.tsx'],
@@ -12,15 +34,17 @@ await build({
   minify: true,
   target: 'es2022',
   loader: { '.woff2': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.jpg': 'dataurl' },
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { __REFERENCE__: String(reference), 'process.env.NODE_ENV': '"production"' },
   plugins: [
     {
       name: 'offline-shell',
       setup(builder) {
+        if (reference) referenceComponents(builder);
         const adapters = {
           api: 'export const config=window.__PORTAL_CONFIG__;',
-          auth: 'export const authClient=null;export async function signOut(){}',
-          'demo-auth': 'export const demoAuth={};',
+          auth: 'export const authClient=null,verifiedSession=()=>null;export async function signOut(){}',
+          'demo-auth':
+            'export const VIEWER_EMAIL=null,demoAdminActive=()=>false,refreshDemoAdmin=()=>false,demoAuth={};export function requireDemoAdmin(){throw Error("Offline preview")}',
           'account-lifecycle':
             "export function accountRequest(){return Promise.reject(Error('Offline preview'))} export function passwordError(){return ''} export function validPassword(){return false}",
           'route-preload': 'export function preloadRoute(){}',
@@ -38,9 +62,8 @@ const cfg = {
   mode: 'public',
   feedbackEnabled: true,
   accountLifecycle: false,
-  demoManagement: false,
+  demoManagement: true,
   authEnabled: false,
-  moduleAvailability: { kpi: true, 'core.feedback': true, 'kpi.power_bi': true },
 };
 await writeFile(
   dir + '/index.html',

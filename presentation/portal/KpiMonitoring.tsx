@@ -140,7 +140,7 @@ function performanceLabel(kpi: KPI, measurement: Measurement, targets: readonly 
     + (achievement?.percent != null ? ' · ' + number.format(achievement.percent) + '٪' : '');
 }
 
-function Chart({kpi, card, rows, targets, krReferences}: {
+export function Chart({kpi, card, rows, targets, krReferences}: {
   kpi: KPI; card: Card; rows: Measurement[]; targets: readonly KpiTarget[]; krReferences: readonly number[];
 }) {
   const points = latestPerPeriod(rows, kpi.frequency);
@@ -210,7 +210,20 @@ function Chart({kpi, card, rows, targets, krReferences}: {
   </>;
 }
 
-export function KpiMonitoring({data, profiles, reportId, legacyReferences, refresh}: {
+export type KpiExtension = {
+  scope: ReactNode;
+  includes: (id:string)=>boolean;
+  latest: ReadonlyMap<string,number>;
+  detail?: ReactNode;
+  editor: (close:()=>void)=>ReactNode;
+  dates: ReactNode;
+  dashboard: ReactNode;
+  count: number;
+  entry: ReactNode;
+  targetEditor: ReactNode;
+};
+export function KpiMonitoring({data, profiles, reportId, legacyReferences, refresh, extension}: {
+  extension?: KpiExtension;
   data: Data; reportId?: string; profiles: (values: ReadonlyMap<string, number>) => ReactNode;
   legacyReferences: ReadonlyMap<string, readonly number[]>; refresh: () => Promise<void>;
 }) {
@@ -363,20 +376,20 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
     {data.kpis.map(kpi => <option key={kpi.id} value={kpi.id}>{kpi.name} ({kpi.code})</option>)}
   </select>;
 
-  return <div className={'kpi-workspace layout-page'+(tab==='dashboard'&&model.cards.length>0&&cards.length<=4?' kpi-workspace-fit layout-fill':tab==='profiles'&&!entryOpen?' layout-fill layout-list':'')}>
+  return <div className={'kpi-workspace layout-page'+(tab==='dashboard'&&(extension ? extension.count<=4 : model.cards.length>0&&cards.length<=4)?' kpi-workspace-fit layout-fill':tab==='profiles'&&!entryOpen?' layout-fill layout-list':'')}>
     <div className="module-toolbar layout-toolbar">
       <nav className="process-workspace-tabs" aria-label="بخش‌های شاخص‌های عملکرد">
         {tabs.filter(([id])=>id!=='power-bi'||showReports).map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
       </nav>
       {tab === 'power-bi' && <div className="report-toolbar-actions" ref={setReportActions}/>}
-      {tab === 'dashboard' && <div className="kpi-date-filters">
+      {tab === 'dashboard' && (extension?.dates ?? <div className="kpi-date-filters">
         <JalaliDatePicker label="از تاریخ" shortLabel="از" value={start} onChange={setStart}/>
         <JalaliDatePicker label="تا تاریخ" shortLabel="تا" value={end} onChange={setEnd}/>
         <button type="button" className="secondary kpi-clear-dates" disabled={!start&&!end}
           aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
           onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
-      </div>}
+      </div>)}
       {tab === 'profiles' && <button type="button" className="secondary" data-tour="kpi-targets" disabled={!data.kpis.length}
         onClick={() => setTargetOpen(true)}>هدف‌های شاخص</button>}
       {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
@@ -384,9 +397,9 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
     </div>
     {message && <p className={'alert ' + (message.error ? 'error' : 'success')} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     {tab === 'profiles' && targetOpen && <Modal className="kpi-card-settings panel" label="هدف‌های شاخص" onClose={() => setTargetOpen(false)}>
-      <KpiTargetEditor kpis={data.kpis} targets={model.targets ?? []} initialKpi={entryKpi} admin={admin} onSave={saveTarget}/>
+      {extension?.targetEditor ?? <KpiTargetEditor kpis={data.kpis} targets={model.targets ?? []} initialKpi={entryKpi} admin={admin} onSave={saveTarget}/>}
     </Modal>}
-    {tab === 'profiles' && entryOpen && <>
+    {tab === 'profiles' && entryOpen && (extension?.entry ?? <>
       {admin && <form className="panel kpi-form" onSubmit={saveMeasurement}>
         <label>شاخص{selectKpi(entryKpi, id => selectMeasurement(id,entryDate))}</label>
         <JalaliDatePicker label="تاریخ اندازه‌گیری" value={entryDate}
@@ -407,10 +420,10 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
           </li>)}</ul>
         </details>)}
       </section>}
-    </>}
+    </>)}
     {tab === 'profiles' && profiles(new Map(model.measurements.filter(row=>allowedKpis.has(row.kpiId))
       .sort((a, b) => a.date.localeCompare(b.date)).map(row => [row.kpiId, current(row).value])))}
-    {tab === 'dashboard' && <>
+    {tab === 'dashboard' && (extension?.dashboard ?? <>
       {dateError && <p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
       {preference.error && <p role="alert" className="alert error">{preference.error}</p>}
       {!preference.disabled && !cards.length && <p className="panel empty-inline">برای ساخت داشبورد، اولین کارت را اضافه کنید.</p>}
@@ -444,7 +457,7 @@ export function KpiMonitoring({data, profiles, reportId, legacyReferences, refre
         <div className="kpi-card-dialog-actions"><button className="primary" disabled={preference.disabled}>ذخیرهٔ کارت</button>
         <button type="button" className="secondary" onClick={() => setCardDraft(null)}>انصراف</button></div>
       </form></Modal>}
-    </>}
+    </>)}
     {tab === 'power-bi' && <PowerBiReports reportId={reportId} reports={visibleReports(model)} canManage={admin&&!config.commercial} commercial={config.commercial} controls={reportActions}
       onAdd={report => authorizeReportChange(saved => ({...saved, reports: [...saved.reports.filter(item=>item.id!==report.id), report]}), 'داشبورد ذخیره شد.')}
       onDelete={report => authorizeReportChange(saved => ({...saved, reports: saved.reports.filter(item=>item.id!==report.id),
