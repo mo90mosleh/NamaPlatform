@@ -84,6 +84,6 @@ test('fresh demo dashboard shows five visual families from shared sample data',a
     for(const family of ['card','line','bar','gauge','combo']) {
       await expect(chart.locator('[data-family='+family+']')).toHaveCount(1);
     }
-    await expect(v.page.getByText('مقادیر اولیه نمونه‌اند.',{exact:false})).toBeVisible();
+    await expect(v.page.getByRole('link',{name:'دیدن داشبورد و سوابق قبلی'})).toHaveCount(0);
   } finally {await v.context.close();}
 });

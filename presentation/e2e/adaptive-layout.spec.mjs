@@ -10,7 +10,15 @@ const sizes = [
   [1536, 960], [820, 1180], [390, 844], [320, 568],
 ];
 
-async function mountDemo(page, admin = true) {
+async function mountDemo(page, admin = true, sharedKpi = false) {
+  if (sharedKpi) {
+    await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      await route.fulfill({response,body:html.replace('"demoManagement":true',
+        '"demoManagement":true,"demoKpiV110":true,"demoKpiShared":true')});
+    });
+  }
   // Exercise the real demo UI with repository data. Keep requests local to the test.
   const user = {
     id: '32ed39ec-a99c-49df-a5d4-c804354d0378', email: admin ? 'admin@nama-demo.example' : 'viewer@nama-demo.example',
@@ -26,6 +34,7 @@ async function mountDemo(page, admin = true) {
       '/auth/v1/user': user,
       '/rest/v1/rpc/nama_demo_claim_account': null,
       '/rest/v1/rpc/nama_demo_authenticated_snapshot': snapshot,
+      '/rest/v1/rpc/nama_demo_kpi_catalog_v110': {kpis:snapshot.kpis,kpiOrgLinks:snapshot.kpiOrgLinks},
       '/rest/v1/nama_demo_okr': {portfolio, initial_portfolio: portfolio},
     };
     return route.fulfill({json: Object.hasOwn(responses, path) ? responses[path] : []});
@@ -948,3 +957,24 @@ for(const local of [true,false]){
   }
  });
 }
+
+test('shared KPI list starts just under its filters on desktop and mobile', async ({page}) => {
+  await mountDemo(page,true,true);
+  for (const [width,height] of [[1500,1000],[1366,768],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await page.goto('/#/kpis?tab=profiles');
+    const filters = page.getByRole('textbox',{name:'جست‌وجو در شاخص‌ها'});
+    const grid = page.locator('.kpi-workspace .layout-table');
+    await expect(grid).toBeVisible();
+    const [bar,table]=await Promise.all([page.locator('.kpi-workspace .module-toolbar').boundingBox(),grid.boundingBox()]);
+    const row=await filters.boundingBox();
+    console.log(`KPI list ${width}×${height}: toolbar-to-filters=${Math.round(row.y-bar.y-bar.height)}px`);
+    expect(row.y-bar.y-bar.height).toBeLessThan(32);
+    expect(table.y).toBeLessThan(height-100);
+    await expect(page.getByRole('link',{name:'دیدن داشبورد و سوابق قبلی'})).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  }
+  await page.getByRole('button',{name:'داشبورد شاخص‌ها',exact:true}).click();
+  await expect(page.locator('.commercial-kpi-dashboard')).toBeVisible();
+  await expect(page.getByText('مقادیر اولیه نمونه‌اند.',{exact:false})).toHaveCount(0);
+});
