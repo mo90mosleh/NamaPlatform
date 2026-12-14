@@ -27,13 +27,13 @@ const rectOf = (el: Element): Rect => {
   const r = el.getBoundingClientRect();
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 };
-export function Feedback() {
+export function Feedback({previewKey}: {previewKey?:string} = {}) {
   const context = useContext(AvailabilityContext);
   const commercial = context?.availability.mode === "commercial" ? context : null;
   const data = commercial?.data;
   const storageKey = data
     ? "nama-commercial-feedback:" + JSON.stringify([data.organization.id, data.user.email.toLowerCase()])
-    : FEEDBACK_KEY;
+    : previewKey ?? FEEDBACK_KEY;
   const [storedNotes, setNotes] = useState<FeedbackNote[]>([]);
   const notes = useMemo(() => commercial
     ? storedNotes.filter(note => decideRoute(note.page, commercial.availability, commercial.data) === "allowed")
