@@ -91,8 +91,20 @@ function allSubjects(data:Data,kpiId?:string):Subject[] {
 }
 export async function demoDashboardV110(data:Data):Promise<CommercialKpiDashboardV4Data> {
   const model=get(data),subjects=allSubjects(data),used=new Set(subjects.map(s=>s.subject_id));
-  return {subjects,periods:(await readings(data)).filter(p=>used.has(p.subject_id)),
-    widgets:model.widgets.filter(w=>used.has(w.a)&&(!w.b||used.has(w.b))),layout_revision:model.revision};
+  const periods=(await readings(data)).filter(p=>used.has(p.subject_id));
+  const widgets=model.widgets.filter(w=>used.has(w.a)&&(!w.b||used.has(w.b)));
+  if(demoKpiShared() && model.revision===0 && !widgets.length) {
+    const pick=(code:string)=>subjects.find(s=>s.level==='DEPARTMENT'&&data.kpis.some(k=>k.code===code&&k.id===s.kpi_id)
+      &&periods.some(p=>p.subject_id===s.subject_id&&p.kind==='ACTUAL'&&p.revisions.some(r=>r.note==='مقدار نمونهٔ دمو')))?.subject_id;
+    const defaults=[['K-01','card','ocean'],['K-02','line','forest'],['K-03','bar','sunset'],
+      ['K-04','gauge','graphite'],['K-05','combo','ocean']] as const;
+    for(const [code,family,theme] of defaults) {
+      const a=pick(code),b=family==='combo'?pick('K-06'):undefined;
+      if(a&&(family!=='combo'||b)) widgets.push({id:'demo-sample-'+code,family,a,b,target:'period',theme,
+        width:family==='card'?'small':'normal',height:family==='card'?'compact':'normal'});
+    }
+  }
+  return {subjects,periods,widgets,layout_revision:model.revision};
 }
 export async function demoProfileV110(data:Data,kpi:string):Promise<CommercialKpiV2Read> {
   const subjects=allSubjects(data,kpi),ids=new Set(subjects.map(s=>s.subject_id));

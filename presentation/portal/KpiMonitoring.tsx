@@ -311,7 +311,7 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
       {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
         onClick={()=>setEntryOpen(!entryOpen)}>{entryOpen&&stagedDemo?'انصراف':<><Save size={16}/>ثبت مقادیر</>}</button>}
     </div>
-    {stagedDemo && <p className="kpi-form-note">{demoKpiShared()?'اهداف و مقادیر جدید بین دستگاه‌ها مشترک‌اند. چیدمان شخصی در همین مرورگر می‌ماند.':'نسخهٔ آزمایشی دمو؛ مقادیر و چیدمان جدید در همین مرورگر می‌مانند.'}{' '}
+    {stagedDemo && <p className="kpi-form-note">{demoKpiShared()?'مقادیر اولیه نمونه‌اند. اهداف و مقادیر جدید بین دستگاه‌ها مشترک‌اند؛ چیدمان شخصی در همین مرورگر می‌ماند.':'نسخهٔ آزمایشی دمو؛ مقادیر و چیدمان جدید در همین مرورگر می‌مانند.'}{' '}
       <a href="./?legacyKpi=1#/kpis">دیدن داشبورد و سوابق قبلی</a></p>}
     {message && <p className={'alert ' + (message.error ? 'error' : 'success')} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     {tab==='profiles'&&entryOpen&&stagedDemo&&<section className="kpi-inline-panel"><CommercialKpiEntryV3 data={data} onSaved={refresh}/></section>}

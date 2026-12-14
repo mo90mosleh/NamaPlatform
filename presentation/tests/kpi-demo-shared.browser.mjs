@@ -75,3 +75,15 @@ test('separate browser sessions see the same shared actual, target and audit his
     }
   } finally {await Promise.all([a.context.close(),b.context.close(),v.context.close()]);}
 });
+test('fresh demo dashboard shows five visual families from shared sample data',async({browser})=>{
+  test.skip(process.env.NAMA_SEED_BROWSER!=='1','Requires sample data in the disposable fixture');
+  const v=await newBrowser(browser,'viewer');
+  try {
+    await v.page.goto('/#/kpis');
+    const chart=v.page.locator('.commercial-kpi-dashboard');
+    for(const family of ['card','line','bar','gauge','combo']) {
+      await expect(chart.locator('[data-family='+family+']')).toHaveCount(1);
+    }
+    await expect(v.page.getByText('مقادیر اولیه نمونه‌اند.',{exact:false})).toBeVisible();
+  } finally {await v.context.close();}
+});
