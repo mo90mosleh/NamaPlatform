@@ -15,6 +15,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { measurementPeriod } from '../kpi-periods';
 import type { OkrPortfolio } from '../okr/model';
 import { isoToJalaliInput } from '../persian-dates';
+const monthOnly = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {month:'long', timeZone:'UTC'});
+const isMonthly = (frequency: string) => /ماهانه|monthly/i.test(frequency);
+const fullPeriodLabel = (iso: string, frequency: string) =>
+  /روزانه|daily/i.test(frequency) ? isoToJalaliInput(iso) : measurementPeriod(iso, frequency).label;
 const fmt = (v: number) => v.toLocaleString('fa-IR', { maximumFractionDigits: 1 });
 type Props = {
   w: Widget;
@@ -82,7 +86,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
     return (
       <div className="kp-metric">
         <small className="kp-metric-period">
-          {isoToJalaliInput(last.period)} · {d.frequency}
+          {fullPeriodLabel(last.period, d.frequency)} · {d.frequency}
         </small>
         <strong style={newTheme ? { color: ink } : undefined}>
           {fmt(last.value)} <small>{d.unit}</small>
@@ -123,7 +127,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
     );
   }
   const timeline = [...new Set([...a, ...b].map((r) => r.period))].sort();
-  const periodIndex = new Map(timeline.map(d => [d, measurementPeriod(d, w.family === 'combo' ? other!.frequency : defs.find(x => x.id === w.a.split('/')[0])!.frequency).index]));
+  const periodIndex = new Map(timeline.map(date => [date, measurementPeriod(date, d.frequency).index]));
   const firstIndex = periodIndex.get(timeline[0])!, lastIndex = periodIndex.get(timeline.at(-1)!)!;
   const positions = new Map(timeline.map((date,i)=>[date,i]));
   const combo = w.family === 'combo',
@@ -147,6 +151,23 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
   const second = dual ? scale(b.map((r) => r.value)) : axis;
   const x = (i: number) => 46 + ((periodIndex.get(timeline[i])! - firstIndex + 0.5) * 325) / (lastIndex-firstIndex+1),
     y = (v: number, s = axis) => bottom - (span * (v - s.lo)) / (s.hi - s.lo);
+  const periodLabels = timeline.map(date => fullPeriodLabel(date, d.frequency));
+  const monthLabels = isMonthly(d.frequency) && new Set(timeline.map(date => isoToJalaliInput(date).split('/')[0])).size === 1
+    ? timeline.map(date => monthOnly.format(new Date(date + 'T00:00:00Z'))) : null;
+  const minGap = timeline.reduce((gap, _, i) => i ? Math.min(gap, x(i) - x(i - 1)) : gap, Infinity);
+  // Fit longer period labels first. Compact same-year months if a full YYYY label would overlap.
+  const labelWidth = (text: string) => 6 * [...text].length + 4;
+  const labels = monthLabels && periodLabels.some(label => labelWidth(label) > minGap) ? monthLabels : periodLabels;
+  const axisLabels = new Set<number>();
+  let rightEdge = -Infinity;
+  for (const [i, label] of labels.entries()) {
+    const half = labelWidth(label) / 2;
+    const lastLeft = x(labels.length - 1) - labelWidth(labels.at(-1)!) / 2;
+    if (i === labels.length - 1 || (x(i) - half >= rightEdge && x(i) + half <= lastLeft)) {
+      axisLabels.add(i);
+      rightEdge = x(i) + half;
+    }
+  }
   function lines(values: Measure[], s: typeof axis) {
     const map = new Map(values.map((r) => [r.period, r.value]));
     let connected = false;
@@ -167,7 +188,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
         {values.map((r) => (
           <circle key={r.period} cx={x(positions.get(r.period)!)} cy={y(r.value, s)} r="3.3" fill={ink}>
             <title>
-              {isoToJalaliInput(r.period)} · {fmt(r.value)}
+              {fullPeriodLabel(r.period, d.frequency)} · {fmt(r.value)}
             </title>
           </circle>
         ))}
@@ -221,7 +242,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
                   fill={bar}
                 >
                   <title>
-                    {isoToJalaliInput(r.period)} · {fmt(r.value)}
+                    {fullPeriodLabel(r.period, d.frequency)} · {fmt(r.value)}
                   </title>
                 </rect>
               );
@@ -235,7 +256,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
           return <path key={date} data-period-target={date}
             d={'M' + (x(index) - half) + ' ' + y(value) + 'h' + (2 * half)}
             stroke={goal} strokeWidth="1.5" strokeDasharray="5 3">
-            <title>{isoToJalaliInput(date)} · هدف {fmt(value)}</title>
+            <title>{fullPeriodLabel(date, d.frequency)} · هدف {fmt(value)}</title>
           </path>;
         })}
         {w.labels !== false &&
@@ -250,19 +271,14 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
               {fmt(r.value)}
             </text>
           ))}
-        {timeline.map(
-          (date, i) =>
-            (i === 0 ||
-              i === timeline.length - 1 ||
-              (timeline.length > 4 && i === Math.floor(timeline.length / 2))) && (
-              <text key={date} x={x(i)} y={bottom + 21} textAnchor="middle">
-                {isoToJalaliInput(date)}
-              </text>
-            ),
-        )}
+        {timeline.map((date, i) => axisLabels.has(i) && (
+          <text key={date} data-period-label={date} x={x(i)} y={bottom + 21} textAnchor="middle">
+            {labels[i]}<title>{periodLabels[i]}</title>
+          </text>
+        ))}
       </svg>
       <small>
-        {d.frequency}
+        {d.frequency}{labels === monthLabels ? ' · ' + isoToJalaliInput(timeline[0]).split('/')[0] : ''}
         {!combo && overlay !== undefined ? ' · خط هدف ' + fmt(overlay) : ''}
         {periodGoals.length > 0 ? ' · خط‌چین: هدف هر دوره' : ''}
         {!combo && w.target === 'period' && !periodGoals.length ? ' · در این بازه هدفی ثبت نشده' : ''}
