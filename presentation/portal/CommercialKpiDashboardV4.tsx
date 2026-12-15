@@ -1,3 +1,4 @@
+import {KpiDrag,reorder} from './KpiDrag';
 import {createPortal} from 'react-dom';
 import {kpiProvider} from './kpi-workspace-provider';
 import {useEffect, useMemo, useRef, useState} from 'react';
@@ -170,7 +171,13 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
           if(!a||!definition)return null;
           return <section key={w.id} className={'panel kpi-monitor-card'+(w.family==='card'?' review-metric-card':'')+(!activeMax?' review-resizable-card':'')}
             data-family={w.family} data-width={!activeMax?w.width:undefined} data-height={!activeMax?w.height:undefined}>
-            <header><div><h2>{definition.name}</h2><small>{a.label}{definition.unit&&' · '+definition.unit}</small></div>
+            <header><KpiDrag id={w.id} disabled={!!activeMax||state.busy||widgets.length<2}
+              order={widgets.map(item=>item.id).join('|')}
+              drop={target=>{
+                if(!state.snapshot)return;
+                const list=reorder(state.snapshot.widgets,widgets.map(item=>item.id),w.id,target);
+                if(list!==state.snapshot.widgets){U('');void state.save(list);}
+              }}><h2>{definition.name}</h2><small>{a.label}{definition.unit&&' · '+definition.unit}</small></KpiDrag>
               <div className="kpi-actions">
                 <button type="button" className="icon-button" aria-label={activeMax?'بازگرداندن نمودار':'بزرگ‌نمایی نمودار'} onClick={()=>maximize(activeMax?'':w.id)}>{activeMax?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
                 <button type="button" className="icon-button" aria-label="ویرایش نمودار" disabled={state.busy} onClick={()=>D(w)}><Pencil size={16}/></button>
@@ -194,4 +201,3 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
     </PeriodTargets.Provider>
   </div>;
 }
-

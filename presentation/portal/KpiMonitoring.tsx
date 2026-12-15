@@ -1,3 +1,4 @@
+import {KpiDrag,reorder} from './KpiDrag';
 import {demoKpiV110} from './demo-kpi-v110';
 import {CommercialKpiDashboardV4} from './CommercialKpiDashboardV4';
 import {CommercialKpiEntryV3} from './CommercialKpiEntryV3';
@@ -348,7 +349,13 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
         const kpi = data.kpis.find(item => item.id === card.kpiId);
         const rows = dashboardMeasurements.filter(row => row.kpiId === card.kpiId);
         return <section className="panel kpi-monitor-card" key={card.id}>
-          <header><div><h2>{kpi?.name ?? 'شاخص در دسترس نیست'}</h2><small>{charts[card.kind]}{kpi?.unit && ' · ' + kpi.unit}</small></div>
+          <header><KpiDrag id={card.id} disabled={!!preference.disabled||cards.length<2}
+            order={cards.map(item=>item.id).join('|')}
+            drop={target=>{
+              const all=data.user.personId ? preference.value??[] : model.cards;
+              const next=reorder(all,cards.map(item=>item.id),card.id,target);
+              if(next!==all)void saveCards(next,'چیدمان ذخیره شد.');
+            }}><h2>{kpi?.name ?? 'شاخص در دسترس نیست'}</h2><small>{charts[card.kind]}{kpi?.unit && ' · ' + kpi.unit}</small></KpiDrag>
             <div className="kpi-actions"><button className="icon-button" type="button" title="ویرایش" aria-label="ویرایش" disabled={preference.disabled} onClick={() => setCardDraft(card)}><Pencil size={16}/></button>
               <button className="icon-button" type="button" title="حذف کارت" aria-label="حذف کارت" disabled={preference.disabled} onClick={async () => {
                 if (await saveCards(cards.filter(item => item.id !== card.id), 'کارت حذف شد.') && cardDraft?.id === card.id) setCardDraft(null);
@@ -381,4 +388,3 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
         hiddenReportIds: [...new Set([...(saved.hiddenReportIds ?? []), report.id])]}), 'داشبورد حذف شد.')}/>}
   </div>;
 }
-

@@ -17,7 +17,7 @@ const OrganizationNode=memo(function OrganizationNode({data,id}:NodeProps<ItemNo
  {n.childCount>0&&<><button className="node-toggle nodrag" aria-label={(n.closed?'باز کردن':'جمع کردن')+(n.kind==='position'?' زیرمجموعه ':' ')+n.label+'، '+n.childCount+' مستقیم و '+(n.descendantCount??n.childCount)+' کل'} aria-expanded={!n.closed} aria-describedby={'chart-preview-'+n.id} onClick={e=>{e.stopPropagation();data.toggle(n.id);}}>{n.closed?<ChevronLeft size={16}/>:<ChevronDown size={16}/>}<span>{number.format(n.childCount)}</span></button><div className="chart-node-preview" id={'chart-preview-'+n.id} role="tooltip"><strong>زیرمجموعه‌های مستقیم</strong>{n.previewChildren?.map((title,index)=><span key={index}>{title}</span>)}{n.childCount>(n.previewChildren?.length??0)&&<small>و {number.format(n.childCount-(n.previewChildren?.length??0))} مورد دیگر</small>}</div></>}<Handle type="source" position={data.direction==='vertical'?Position.Bottom:Position.Left}/>
  </div>;});
 const nodeTypes={organization:OrganizationNode};
-const MIN=.08,MAX=2;
+const MIN=.01,MAX=2;
 const fitOptions={padding:{top:'10px',bottom:'14px',left:'10px',right:'10px'},minZoom:MIN,maxZoom:1.25} as const;
 export function ChartViewport(props:{items:ChartItem[];admin:boolean;direction:ChartDirection;focusId:string|null;selectedId:string|null;trailIds:string[];centerRequest:{id:string;nonce:number}|null;onSelect:(id:string)=>void;onToggle:(id:string)=>void;onFocus:(id:string|null)=>void;onPosition:(id:string)=>void;onDepartmentPerson:(department:ChartItem,role:DepartmentPosition,id?:string)=>void;onPeople:(item:ChartItem,personId?:string)=>void}){return <ReactFlowProvider><InteractiveChart {...props}/></ReactFlowProvider>;}
 function InteractiveChart({items,admin,direction,focusId,selectedId,trailIds,centerRequest,onSelect,onToggle,onFocus,onPeople,onPosition,onDepartmentPerson}:Parameters<typeof ChartViewport>[0]){
@@ -27,12 +27,25 @@ function InteractiveChart({items,admin,direction,focusId,selectedId,trailIds,cen
  const nodes=useMemo(()=>layout.map(n=>({id:n.id,className:'organization-flow-node',type:'organization' as const,position:{x:n.x,y:n.y},width:n.width,height:n.height,data:{item:n,admin,direction,select:onSelect,toggle:onToggle,people:onPeople,position:onPosition,departmentPerson:onDepartmentPerson,onPath:pathIds.has(n.id)}})),[layout,admin,direction,onSelect,onToggle,onPeople,onPosition,onDepartmentPerson,pathKey]);
  const edges=useMemo(()=>{const ids=new Set(items.map(n=>n.id));return items.filter(n=>n.id!==focusId&&n.parentId&&ids.has(n.parentId)).map(n=>({id:n.parentId+'->'+n.id,source:n.parentId!,target:n.id,type:'smoothstep',pathOptions:{borderRadius:0,offset:0,stepPosition:.5},markerEnd:n.departmentPositions?{type:MarkerType.ArrowClosed,color:'#507093',width:14,height:14}:undefined,style:{stroke:pathIds.has(n.id)&&pathIds.has(n.parentId!)?'#568cae':n.departmentPositions?'#507093':'#526e62',strokeWidth:pathIds.has(n.id)&&pathIds.has(n.parentId!)?3.8:n.departmentPositions?2:2.5},interactionWidth:16,focusable:false}));},[items,focusId,pathKey]);
  const fit=useCallback(()=>void flow.fitView({...fitOptions,duration:180}),[flow]);
- const structure=items.map(n=>n.id).join('|'),previousStructure=useRef(structure);
+ const structure=JSON.stringify([direction,layout.map(n=>[n.id,n.x,n.y,n.width,n.height])]);
  const center=useCallback((id:string)=>{const n=flow.getNode(id);if(n)void flow.setCenter(n.position.x+(n.width??212)/2,n.position.y+(n.height??104)/2,{zoom:1,duration:200});},[flow]);
  useEffect(()=>{if(!centerRequest)return;const timer=setTimeout(()=>center(centerRequest.id),120);return()=>clearTimeout(timer);},[centerRequest?.nonce,center]);
  useEffect(()=>{const request=(event:Event)=>{const id=(event as CustomEvent<{id:string}>).detail?.id;if(id)center(id);};window.addEventListener('nama:chart-center',request);return()=>window.removeEventListener('nama:chart-center',request);},[center]);
- // Keep a changed branch in view after its layout is recalculated.
- useEffect(()=>{if(previousStructure.current===structure)return;previousStructure.current=structure;const timer=setTimeout(()=>{const id=selectedId&&items.some(n=>n.id===selectedId)?selectedId:layout.find(n=>!layout.some(p=>p.id===n.parentId))?.id;if(id)center(id);},40);return()=>clearTimeout(timer);},[structure]);
+ // Fit after layout, never after ordinary selection, panning or zooming.
+ useEffect(()=>{
+   const el=container.current;
+   if(!el||!flow.viewportInitialized||!items.length)return;
+   let frame=0;
+   const observer=new ResizeObserver(()=>{
+     if(!el.clientWidth||!el.clientHeight)return;
+     observer.disconnect();
+     frame=requestAnimationFrame(()=>{
+       if(!centerRequest)void flow.fitView({...fitOptions,duration:0});
+     });
+   });
+   observer.observe(el);
+   return ()=>{observer.disconnect();cancelAnimationFrame(frame);};
+ },[structure,flow.viewportInitialized,centerRequest?.nonce]);
  useCanvasResize(container);
  // Selecting a card never recenters or resizes the canvas. Navigation/search may center explicitly.
  return <section className="panel chart-viewport">
