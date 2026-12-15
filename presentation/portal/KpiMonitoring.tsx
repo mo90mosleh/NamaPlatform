@@ -202,6 +202,7 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
   const cards = (data.user.personId ? preference.value ?? [] : model.cards).filter(card=>data.kpis.some(kpi=>kpi.id===card.kpiId));
   const tabFromUrl = () => currentPath().startsWith('/kpis/power-bi/') ? 'power-bi' : tabs.find(([id])=>id===routeQuery().get('tab'))?.[0] ?? 'dashboard';
   const [reportActions, setReportActions] = useState<HTMLDivElement | null>(null);
+  const [dateToolbar, setDateToolbar] = useState<HTMLDivElement | null>(null);
   const [selectedTab, setTab] = useState(tabFromUrl);
   const showReports = mayViewReports(data);
   const tab = selectedTab === 'power-bi' && !showReports ? 'dashboard' : selectedTab;
@@ -300,6 +301,7 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
       </nav>
       {tab === 'power-bi' && <div className="report-toolbar-actions" ref={setReportActions}/>}
+      {tab==='dashboard'&&stagedDemo&&<div ref={setDateToolbar} style={{marginInlineStart:'auto',maxWidth:'100%'}}/>}
       {tab === 'dashboard' && !stagedDemo && <div className="kpi-date-filters">
         <JalaliDatePicker label="از تاریخ" shortLabel="از" value={start} onChange={setStart}/>
         <JalaliDatePicker label="تا تاریخ" shortLabel="تا" value={end} onChange={setEnd}/>
@@ -337,7 +339,7 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
     </>}
     {tab === 'profiles' && <div className="kpi-inline-background" inert={stagedDemo&&entryOpen}>{profiles(new Map(model.measurements.filter(row=>allowedKpis.has(row.kpiId))
       .sort((a, b) => a.date.localeCompare(b.date)).map(row => [row.kpiId, current(row).value])))}</div>}
-    {tab==='dashboard'&&stagedDemo&&<CommercialKpiDashboardV4 data={data}/>}
+    {tab==='dashboard'&&stagedDemo&&<CommercialKpiDashboardV4 data={data} dateToolbar={dateToolbar}/>}
     {tab === 'dashboard' && !stagedDemo && <>
       {dateError && <p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
       {preference.error && <p role="alert" className="alert error">{preference.error}</p>}
@@ -379,3 +381,4 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
         hiddenReportIds: [...new Set([...(saved.hiddenReportIds ?? []), report.id])]}), 'داشبورد حذف شد.')}/>}
   </div>;
 }
+
