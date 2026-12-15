@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {kpiProvider} from './kpi-workspace-provider';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {Eraser, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, Sparkles} from 'lucide-react';
@@ -107,7 +108,7 @@ export function CommercialSuggestedChart({data,kpiId,subjectId}:{data:Data;kpiId
   </div>;
 }
 const ranges:Record<string,string> = {'بازه دلخواه':'','همین هفته':'هفتگی','همین ماه':'ماهانه','همین فصل':'فصلی','همین سال':'سالانه'};
-export function CommercialKpiDashboardV4({data}:{data:Data}) {
+export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolbar?:HTMLElement|null}) {
   const state=useDashboard(data);
   const [draft,D]=useState<Widget|null>(null), [max,M]=useState(''), [menu,U]=useState('');
   const [from,F]=useState(''),[to,T]=useState(''),[range,R]=useState('بازه دلخواه');
@@ -145,7 +146,7 @@ export function CommercialKpiDashboardV4({data}:{data:Data}) {
     if(a>=0&&b>=0){[list[a],list[b]]=[list[b],list[a]];if(await state.save(list)) U('');}
   }
   if(!state.snapshot) return state.readError ? <p role="alert" className="alert error">{state.readError} <button type="button" className="secondary" onClick={state.retry}>تلاش دوباره</button></p>:<p role="status">در حال دریافت داشبورد شاخص‌ها…</p>;
-  return <div className="commercial-kpi-dashboard kpi-review">
+  const dateFilters = (
     <div className="kpi-date-filters review-dates">
       <select aria-label="بازه زمانی" value={range} onChange={event=>{
         const choice=event.target.value;R(choice);
@@ -155,6 +156,9 @@ export function CommercialKpiDashboardV4({data}:{data:Data}) {
       <JalaliDatePicker label="تا تاریخ" shortLabel="تا" value={to} onChange={value=>{T(value);R('بازه دلخواه');}}/>
       <button type="button" className="secondary kpi-clear-dates" aria-label="پاک کردن تاریخ" disabled={!from&&!to} onClick={()=>{F('');T('');R('بازه دلخواه');}}><Eraser size={18}/></button>
     </div>
+  );
+  return <div className="commercial-kpi-dashboard kpi-review">
+    {dateToolbar === undefined ? dateFilters : dateToolbar ? createPortal(dateFilters, dateToolbar) : null}
     {errorDates&&<p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
     {state.writeError&&!draft&&<p role="alert" className="alert error">{state.writeError} <button type="button" className="secondary" onClick={state.retry}>بازخوانی داشبورد</button></p>}
     {!widgets.length&&<p className="panel empty-inline">{state.allowed.length?'برای ساخت داشبورد، اولین نمودار را اضافه کنید.':'شاخص و تخصیص قابل مشاهده‌ای وجود ندارد.'}</p>}
@@ -190,3 +194,4 @@ export function CommercialKpiDashboardV4({data}:{data:Data}) {
     </PeriodTargets.Provider>
   </div>;
 }
+
