@@ -1,6 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 
+const expectedVersion = 'v' + JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const read = name => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
 const snapshot = read('nama-demo.json');
 const portfolio = read('nama-okr.json');
@@ -72,7 +73,7 @@ async function capture(page, info, name) {
 test('responsive route /dashboard', async ({page}, info) => {
   await mountDemo(page);
   await page.goto('/#/dashboard');
-  await expect(page.locator('#main-sidebar .nama-version')).toHaveText('v1.1.0');
+  await expect(page.locator('#main-sidebar .nama-version')).toHaveText(expectedVersion);
   const goal = page.locator('.dashboard-goal summary').first();
   await expect(goal).toBeVisible();
   for (const [width, height] of sizes) {
@@ -181,7 +182,7 @@ test('responsive route /organization/chart', async ({page}, info) => {
 test('login and recovery controls remain accessible in a short mobile viewport', async ({page}, info) => {
   await page.setViewportSize({width: 320, height: 480});
   await page.goto('/');
-  await expect(page.locator('.demo-login-page .nama-version')).toHaveText('v1.1.0');
+  await expect(page.locator('.demo-login-page .nama-version')).toHaveText(expectedVersion);
   const slider = page.locator('.demo-login-page .dashboard-tour');
   await expect(slider).toBeVisible();
   await slider.getByRole('button', {name:'توقف اسلایدر'}).click();
