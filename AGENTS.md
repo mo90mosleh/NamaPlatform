@@ -11,3 +11,12 @@
 # Namayar and guided tours
 
 - Whenever a user-facing feature, workflow, route, form, dialog or major UI control changes, review and update Namayar knowledge, navigation, contextual guidance and guided tours in the same change. Keep stable data-tour targets, effective permissions, feature availability, local answers and desktop/mobile tests in sync. Run the knowledge coverage tests with npm test from presentation.
+
+# Keep the interface simple
+
+Always prioritize the simplest possible user interface for new features and UI changes.
+
+- Give each operation one clear, natural location. Avoid redundant controls and duplicated workflows.
+- Minimize interaction steps, explanatory text and configuration options.
+- Prefer native scrolling and avoid unnecessary nested scrollbars.
+- Keep interactions consistent across the application. Do not add complexity when a simpler solution provides the same functionality.

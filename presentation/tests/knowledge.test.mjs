@@ -47,6 +47,9 @@ test('natural Persian, synonyms, access restrictions and contextual wizard hints
     'نمایار چطور کار میکنه؟': 'assistant',
     'تغییر گذرواژه': 'account',
     'فهرست شاخص‌ها': 'profiles',
+    'چطور سطح سمت رو عوض کنم؟': 'level-assignment',
+    'تخصیص سطح به سمت‌ها': 'level-assignment',
+    'چطوری به یه سمت سطح سازمانی بدم؟': 'level-assignment',
     'ترتیب سطوح سازمانی': 'level-order',
     'چگونگی ثبت مقدار': 'actual',
     'تعریف هدف': 'objective',
@@ -90,6 +93,8 @@ test('natural Persian, synonyms, access restrictions and contextual wizard hints
     assert.equal(taskReply(q, access)?.task, id, q);
     assert.ok(!taskReply(q, { ...access, modules: new Set() })?.task);
   }
+  assert.match(taskReply('تغییر سطح سمت', access).paragraphs[0], /ویرایش چارت ← سمت‌ها/);
+  assert.ok(!taskReply('تغییر سطح سمت', { ...access, admin: false }).task);
   assert.match(taskReply('چرا اجازه ثبت مقدار ندارم؟', { ...access, admin: false }).paragraphs[0], /مدیر/);
   assert.ok(!taskReply('excel', { ...access, modern: false }).task);
   assert.match(taskReply('حالا چی؟', access, { excel: 2 }).paragraphs.join(' '), /بارگذاری فایل/);

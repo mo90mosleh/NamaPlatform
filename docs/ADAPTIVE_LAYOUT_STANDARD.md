@@ -14,9 +14,9 @@ Nama sizes the workspace in CSS pixels at the browser’s current viewport. The 
 | `layout-card-grid` | Use content-aware columns. Adjust `--layout-card-min` for the minimum readable card. |
 | `layout-split` | Use two flexible tracks that stack on mobile. Stack earlier with a container query if the content needs more room. |
 | `layout-canvas` | Wrap an interactive canvas and size it from its parent. Retain a usable minimum. |
-| `layout-list`, `layout-table` | Bound long desktop tables in a fill page and scroll within the table wrapper. |
+| `layout-list`, `layout-table` | Bound long desktop tables in a fill page and scroll within the table wrapper. Allow vertical scrolling to continue in the parent when the table fits or reaches either edge. |
 | `layout-scroll` | Use for a content region with a constrained height, such as a widget list or dialog. |
-| `layout-dialog` | Bound a dialog within the viewport and let it scroll. The shared `Modal` applies this automatically. |
+| `layout-dialog` | Bound a dialog within the viewport and let it scroll. Keep overscroll contained at the dialog boundary. The shared `Modal` applies this automatically. |
 
 `adaptive-layout.css` defines `--layout-viewport`, `--layout-gutter`, `--layout-padding-block`, `--layout-gap`, `--layout-card-min`, `--layout-canvas-min` and `--layout-dialog-inset`. Colors, typography and visual styling still come from the theme and component styles. Use logical properties for RTL. Use controlled `clamp()` values for spacing and headings without reducing type below a readable size.
 

@@ -1019,10 +1019,34 @@ test('position groups, level editing and persistence', async ({ page }, info) =>
   }
   await levels.getByLabel('بالا بردن مدیریت').click();
   await expect(levels.locator('input').nth(1)).toHaveValue('مدیریت');
-  await levels.locator('select').first().selectOption({ label: 'ریشه' });
+  await expect(levels.locator('select, table, [data-tour="level-mapping"]')).toHaveCount(0);
+  await expect(levels).not.toContainText('تخصیص سطح به سمت‌ها');
+  const save = levels.getByText('ذخیره و اعمال در چارت');
+  await save.click();
+  await expect(save).toBeDisabled();
+  const stored = () => page.evaluate(org => JSON.parse(localStorage.getItem('nama-chart-levels:' + org)),
+    snapshot.organization.id);
+  const initial = await stored();
+  expect(initial.bindings).toEqual({});
+  await page.locator('[data-tour="tab-positions"]').click();
+  const first = page.locator('.chart-management tbody tr').first();
+  await first.getByRole('button', {name:'ویرایش', exact:true}).click();
+  const form = page.locator('dialog.entity-dialog');
+  await form.locator('[name=chartLevel]').selectOption({ label: 'ریشه' });
+  await form.getByRole('button', {name:'ذخیره', exact:true}).click();
+  await expect(form).toHaveCount(0);
+  const assigned = await stored();
+  expect(Object.values(assigned.bindings)).toEqual([initial.levels[0].id]);
+  await page.locator('[data-tour="tab-levels"]').click();
   await expect(levels.getByLabel('حذف ریشه')).toBeDisabled();
-  await levels.getByText('ذخیره و اعمال در چارت').click();
-  await expect(levels.getByText('ذخیره و اعمال در چارت')).toBeDisabled();
+  await expect(levels.getByLabel('حذف ریشه')).toHaveAttribute('title', /سمت‌ها/);
+  await levels.locator('input').first().fill('مدیریت ارشد');
+  await levels.getByLabel('پایین بردن مدیریت ارشد').click();
+  await levels.getByLabel('حذف کارشناسی').click();
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect.poll(async () => (await stored()).revision).toBe(assigned.revision + 1);
+  expect((await stored()).bindings).toEqual(assigned.bindings);
   await expect
     .poll(() =>
       page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('nama-chart-levels:'))),
@@ -1031,7 +1055,11 @@ test('position groups, level editing and persistence', async ({ page }, info) =>
   await page.reload();
   await page.getByRole('button', { name: 'ویرایش چارت', exact: true }).click();
   await page.getByText('سطوح سازمانی', { exact: true }).click();
-  await expect(levels.locator('input').nth(1)).toHaveValue('مدیریت');
+  await expect(levels.locator('input').first()).toHaveValue('مدیریت');
+  await expect(levels.locator('input').nth(1)).toHaveValue('مدیریت ارشد');
+  await expect(levels.locator('input')).toHaveCount(2);
+  await expect(levels.getByLabel('حذف مدیریت ارشد')).toBeDisabled();
+  expect((await stored()).bindings).toEqual(assigned.bindings);
   await reviewScreen(page, info, 'levels');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'نمایش کل چارت', exact: true }).click();
@@ -1149,6 +1177,7 @@ test('XLSX download, validation, revision and reload', async ({ page }, info) =>
 
 for (const [width, question, title] of [
   [1366, 'چجوری اکسل شاخص‌هامو وارد کنم؟', 'انتخاب شاخص'],
+  [1024, 'چطور سطح سمت رو عوض کنم؟', 'تعیین سطح سمت'],
   [390, 'چطور سطح سازمانی تعریف کنم؟', 'سطوح سازمانی'],
   [360, 'تغییر گذرواژه', 'حساب من'],
 ]) {
@@ -1174,7 +1203,7 @@ for (const [width, question, title] of [
     await expect(tour.locator('h2')).toHaveText(title);
     await page.keyboard.press('Escape');
     await expect(tour).toHaveCount(0);
-    await expect(page.locator(width === 390 ? '.chart-levels' : width === 360 ? '.mobile-menu-button' : '.kpi-import')).toBeVisible();
+    await expect(page.locator(width === 1024 ? '[data-tour=position-search]' : width === 390 ? '.chart-levels' : width === 360 ? '.mobile-menu-button' : '.kpi-import')).toBeVisible();
   });
 }
 test('Namayar viewer cannot launch management or Excel and falls back on outage', async ({ page }) => {
@@ -1339,4 +1368,211 @@ test('centered position stems, shared stroke and opaque portrait and header laye
   await page.getByRole('button', { name: 'تمرکز روی شاخهٔ انتخاب‌شده', exact: true }).click();
   await expect(paths).toHaveCount(2);
   await checkGeometry(true);
+});
+
+test('shared level definitions retain published and local bindings, including multi-seat roles', async ({page}) => {
+  await mountDemo(page);
+  await page.route('http://127.0.0.1:4173/', async route => {
+    const response = await route.fetch();
+    await route.fulfill({response, body:(await response.text()).replace('"demoManagement":true',
+      '"demoManagement":true,"demoChartShared":true')});
+  });
+  const [role, hidden] = snapshot.positions;
+  const peer = {...role, id:'extra-local-seat'};
+  // Local demo edits may omit a published position without removing it from the server.
+  const positions = [role, peer, ...snapshot.positions.slice(2)];
+  const organization = snapshot.organization.id;
+  const levels = [{id:'a',title:'اول'}, {id:'b',title:'دوم'}];
+  let shared = {organization, levels, revision:4, bindings:{[role.id]:'a', [hidden.id]:'b'}};
+  const writes = [];
+  await page.route('**/rpc/nama_demo_chart_settings', route => {
+    const change = route.request().postDataJSON()?.p_change;
+    if (change) {
+      writes.push(change);
+      shared = {...change, revision:change.revision + 1};
+    }
+    return route.fulfill({json:shared});
+  });
+  await page.addInitScript(({positions, organization, peer}) => {
+    localStorage.setItem('nama-demo-edits-v1', JSON.stringify({positions}));
+    localStorage.setItem('nama-chart-levels:' + organization, JSON.stringify({bindings:{[peer.id]:'a', 'removed-local-seat':'a'}}));
+  }, {positions, organization, peer});
+  await page.goto('/#/organization/chart');
+  await page.getByRole('button', {name:'ویرایش چارت',exact:true}).click();
+  await page.locator('[data-tour="tab-levels"]').click();
+  const editor = page.locator('.chart-levels');
+  await expect(editor.getByLabel('حذف دوم')).toBeDisabled();
+  await editor.locator('input').first().fill('سطح اول');
+  await editor.getByText('ذخیره و اعمال در چارت').click();
+  await expect(editor.locator('input').first()).toBeEnabled();
+  expect(writes).toEqual([{organization, revision:4, levels:[{id:'a',title:'سطح اول'},levels[1]],
+    bindings:{[role.id]:'a', [hidden.id]:'b'}}]);
+  const local = () => page.evaluate(org => JSON.parse(localStorage.getItem('nama-chart-levels:' + org)).bindings, organization);
+  expect(await local()).toEqual({[peer.id]:'a'});
+  await page.locator('[data-tour="tab-positions"]').click();
+  await page.locator('.chart-management tbody tr').first().getByText('ویرایش').click();
+  const form = page.locator('dialog.entity-dialog');
+  await expect(form.locator('[name=chartLevel]')).toHaveValue('a');
+  await form.locator('[name=chartLevel]').selectOption('b');
+  await form.getByRole('button', {name:'ذخیره',exact:true}).click();
+  await expect(form).toHaveCount(0);
+  expect(writes[1].bindings).toEqual({[role.id]:'b', [hidden.id]:'b'});
+  expect(await local()).toEqual({[peer.id]:'b'});
+});
+
+// Use hit-tested cells instead of assuming row heights or scrolling locators into view.
+// A new wheel gesture must start on the inner element even after a boundary is reached.
+async function wheelOver(page, targets, dy, dx = 0) {
+  const point = await targets.evaluateAll(nodes => {
+    for (const node of nodes) {
+      const rect = node.getBoundingClientRect();
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      if (node.contains(document.elementFromPoint(x, y))) return {x, y};
+    }
+  });
+  expect(point, 'a visible row cell should receive the wheel').toBeTruthy();
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(dx, dy);
+}
+
+const offset = locator => locator.evaluate(el => el.scrollTop);
+const remaining = locator => locator.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+
+for (const [width, height] of [[1366, 650], [1024, 768], [390, 844]]) {
+  test('chart management wheel over rows in all four tabs ' + width, async ({page}) => {
+    await page.setViewportSize({width, height});
+    await mountDemo(page);
+    await page.addInitScript(organization => localStorage.setItem('nama-chart-levels:' + organization,
+      JSON.stringify({organization, revision:0, bindings:{},
+        levels:Array.from({length:24}, (_,i) => ({id:String(i), title:'سطح ' + i}))})), snapshot.organization.id);
+    await page.goto('/#/organization/chart');
+    await page.getByRole('button', {name:'ویرایش چارت',exact:true}).click();
+    const modal = page.locator('dialog.chart-management');
+    const main = page.locator('#main');
+    // Give the background real scroll range even at desktop sizes where the chart fits.
+    await page.addStyleTag({content:'#main::after { content:""; display:block; min-height:110vh; flex:none }'});
+    expect(await remaining(main)).toBeGreaterThan(100);
+    const background = await offset(main);
+    for (const tab of ['units','positions','people','levels']) {
+      const button = modal.locator('[data-tour=tab-' + tab + ']');
+      await button.click();
+      await expect(button).toHaveClass(/active/);
+      const rows = modal.locator(tab === 'levels' ? '.level-row input' : 'tbody td');
+      await expect(rows.first()).toBeVisible();
+      if (tab !== 'levels') expect(await remaining(modal.locator('.layout-table').first())).toBeLessThanOrEqual(1);
+      const start = await offset(modal);
+      await wheelOver(page, rows, 260);
+      await expect.poll(() => offset(modal)).toBeGreaterThan(start);
+      await wheelOver(page, rows, -600);
+      await expect.poll(() => offset(modal)).toBe(0);
+      expect(await offset(main)).toBe(background);
+    }
+    const rows = modal.locator('.level-row input');
+    await wheelOver(page, rows, 4000);
+    await expect.poll(() => remaining(modal)).toBeLessThanOrEqual(1);
+    await wheelOver(page, rows, 400);
+    await page.mouse.move(2, height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(250);
+    expect(await offset(main)).toBe(background);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+}
+
+test('table wheel scrolls inside first, chains both ways and preserves sticky headings and RTL', async ({page}) => {
+  await mountDemo(page);
+  await page.setViewportSize({width:1024,height:600});
+  await page.goto('/#/processes');
+  const main = page.locator('#main');
+  const table = page.locator('.layout-table');
+  const cells = table.locator('tbody td');
+  await expect(cells.first()).toBeVisible();
+  // Exercise a wide catalog with additional content below the list. Keep the actual
+  // overflow rules, scroll owners and sticky positioning from the production CSS.
+  await page.addStyleTag({content:`
+    .layout-list .layout-table table { min-inline-size: 1300px; }
+    #main::after { content:""; display:block; min-block-size:200px; flex:none; }
+  `});
+  expect(await remaining(main)).toBeGreaterThan(50);
+  expect(await remaining(table)).toBeGreaterThan(300);
+  const heading = table.locator('th').first();
+  const top = (await heading.boundingBox()).y;
+  await wheelOver(page, cells, 160);
+  await expect.poll(() => offset(table)).toBeGreaterThan(0);
+  expect(await offset(main)).toBe(0);
+  expect(Math.abs((await heading.boundingBox()).y - top)).toBeLessThan(2);
+  await wheelOver(page, cells, 0, -150);
+  await expect.poll(() => table.evaluate(el => el.scrollLeft)).toBeLessThan(0);
+  await wheelOver(page, cells, 10000);
+  await expect.poll(() => remaining(table)).toBeLessThanOrEqual(1);
+  expect(await offset(main)).toBe(0);
+  await wheelOver(page, cells, 60);
+  await expect.poll(() => offset(main)).toBeGreaterThan(0);
+  await wheelOver(page, cells, -10000);
+  await expect.poll(() => offset(table)).toBe(0);
+  expect(await offset(main)).toBeGreaterThan(0);
+  await wheelOver(page, cells, -160);
+  await expect.poll(() => offset(main)).toBe(0);
+  await table.focus();
+  await page.keyboard.press('PageDown');
+  await expect.poll(() => offset(table)).toBeGreaterThan(0);
+});
+
+test('chart retains wheel zoom and drag pan after closing management', async ({page}) => {
+  await mountDemo(page);
+  await page.goto('/#/organization/chart');
+  await page.getByRole('button', {name:'ویرایش چارت',exact:true}).click();
+  await page.locator('.chart-management').getByText('بستن',{exact:true}).click();
+  const pane = page.locator('.position-flow .react-flow__pane');
+  const transform = () => page.locator('.position-flow .react-flow__viewport').evaluate(el => {
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return {zoom:m.a, x:m.e, y:m.f};
+  });
+  await expect(pane).toBeVisible();
+  const box = await pane.boundingBox();
+  const x = box.x + 32, y = box.y + 42;
+  await page.mouse.move(x, y);
+  const before = await transform();
+  const main = page.locator('#main'), initial = await offset(main);
+  await page.mouse.wheel(0, -120);
+  await expect.poll(async () => (await transform()).zoom).toBeGreaterThan(before.zoom);
+  const zoomed = await transform();
+  await page.mouse.down();
+  await page.mouse.move(x + 75, y + 30, {steps:6});
+  await page.mouse.up();
+  await expect.poll(async () => (await transform()).x - zoomed.x).toBeGreaterThan(50);
+  expect((await transform()).zoom).toBe(zoomed.zoom);
+  expect(await offset(main)).toBe(initial);
+});
+
+test('short people table chains wheel and touch into the assignments dialog', async ({page}) => {
+  await mountDemo(page);
+  await page.setViewportSize({width:1024,height:650});
+  const person = snapshot.persons[0];
+  const assignments = snapshot.positions.map(p => ({id:p.id,position_id:p.id,person_id:person.id}));
+  await page.addInitScript(edits => localStorage.setItem('nama-demo-edits-v1', JSON.stringify(edits)),
+    {persons:[person],assignments});
+  await page.goto('/#/organization/chart');
+  await page.getByRole('button', {name:'ویرایش چارت',exact:true}).click();
+  const dialog = page.locator('.chart-management');
+  await dialog.locator('[data-tour=tab-people]').click();
+  const list = dialog.locator('.layout-table').first();
+  const cells = list.locator('tbody td');
+  await expect(list.locator('tbody tr')).toHaveCount(1);
+  await wheelOver(page, cells, 120);
+  await expect.poll(() => offset(dialog)).toBeGreaterThan(0);
+  await wheelOver(page, cells, -400);
+  await expect.poll(() => offset(dialog)).toBe(0);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  const box = await cells.first().boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x,y}]});
+  for (const distance of [25,50,80,120]) {
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x,y:y-distance}]});
+  }
+  await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+  await expect.poll(() => offset(dialog)).toBeGreaterThan(0);
+  expect(await offset(list)).toBe(0);
+  await cdp.detach();
 });

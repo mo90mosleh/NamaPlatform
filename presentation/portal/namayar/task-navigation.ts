@@ -8,6 +8,7 @@ export function activeContext() {
   const visible = (id: string) => Boolean(document.querySelector(target(id))?.getClientRects().length);
   const targets = [
     ['level-list', 'levels'],
+    ['position-level', 'level-assignment'],
     ['add-position', 'position'],
     ['add-unit', 'unit'],
     ['add-person', 'people'],

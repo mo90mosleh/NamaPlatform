@@ -8,8 +8,7 @@
   max-inline-size: 46rem;
   margin: auto;
 }
-.chart-levels p,
-.chart-levels small {
+.chart-levels p {
   font-size: 0.82rem;
   color: #596e68;
 }
@@ -42,23 +41,6 @@
 }
 .level-row button:disabled {
   opacity: 0.35;
-}
-.chart-levels h4 {
-  margin: 12px 0 0;
-  background: #eff3f3;
-  padding: 6px;
-  border-radius: 6px;
-}
-.chart-levels label {
-  display: grid;
-  grid-template-columns: 1fr minmax(0, 42%);
-  gap: 3px;
-  padding-block: 6px;
-}
-.chart-levels select {
-  grid-area: 1/2/3/3;
-  width: 100%;
-  min-width: 0;
 }
 .level-actions {
   position: sticky;
@@ -131,8 +113,7 @@
   max-width: 16rem;
 }
 
-.chart-levels input,
-.chart-levels select {
+.chart-levels input {
   border: 1px solid #d3dddb;
   color: inherit;
   font: inherit;

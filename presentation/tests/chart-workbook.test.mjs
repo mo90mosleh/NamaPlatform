@@ -88,6 +88,8 @@ test('unranked reporting depth, wide and deep branches, partial hierarchy and cy
     { id: 'b', title: 'B', reports_to_position_id: 'a' },
   ];
   assert.match(rankError(nodes, settings), /بالاتر/);
+  assert.match(rankError(nodes, settings), /«سمت‌ها»/);
+  assert.match(rankError(nodes, {...settings,levels:settings.levels.slice(0,1)}), /حذف سطح.*«سمت‌ها»/);
   settings.bindings.a = 'one';
   assert.equal(rankError(nodes, settings), '');
   nodes[0].reports_to_position_id = 'b';

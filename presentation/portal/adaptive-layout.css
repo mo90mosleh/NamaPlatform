@@ -28,7 +28,9 @@
 .layout-column { display: flex; flex-direction: column; min-block-size: 0; }
 .layout-grow { flex: 1 1 0; min-block-size: 0; }
 .layout-toolbar { flex-wrap: wrap; column-gap: var(--layout-gap); }
-.layout-scroll, .layout-table { overscroll-behavior: contain; }
+/* Tables and nested lists consume their own scroll range first, then chain
+   vertically to the workspace or dialog, including when only X overflows. */
+.layout-scroll, .layout-table { overscroll-behavior-x: contain; }
 .layout-scroll { overflow: auto; }
 .layout-table { max-inline-size: 100%; overflow: auto; }
 .layout-card-grid {
@@ -38,6 +40,7 @@
 }
 .layout-card-grid > * { min-inline-size: 0; }
 .layout-dialog {
+  overscroll-behavior: contain;
   max-inline-size: calc(100% - 2 * var(--layout-dialog-inset));
   max-block-size: calc(var(--layout-viewport) - 2 * var(--layout-dialog-inset));
 }

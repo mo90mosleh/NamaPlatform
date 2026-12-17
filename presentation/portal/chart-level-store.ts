@@ -11,7 +11,13 @@ export async function readLevels(data: Data, source: Data): Promise<ChartConfig>
   const fallback = { organization, revision: 0, levels: [], bindings: {}, unavailable: true };
   try {
     if (data.organization.id !== organization) return fallback;
-    if (!window.__PORTAL_CONFIG__.demoChartShared) return local(organization);
+    // A deleted browser-only seat must not keep an otherwise unused level locked.
+    const seats = new Set([...source.positions, ...data.positions].map((p) => p.id));
+    if (!window.__PORTAL_CONFIG__.demoChartShared) {
+      const config = local(organization);
+      for (const id of Object.keys(config.bindings)) if (!seats.has(id)) delete config.bindings[id];
+      return config;
+    }
     let cached: Record<string, string> = {};
     try {
       cached = local(organization).bindings ?? {};
@@ -22,7 +28,7 @@ export async function readLevels(data: Data, source: Data): Promise<ChartConfig>
     if (error || config?.organization !== organization) return fallback;
     const published = source.positions.map((p) => p.id);
     for (const [id, value] of Object.entries(cached))
-      if (!published.includes(id) && config.levels.some((l: { id: string }) => l.id === value))
+      if (seats.has(id) && !published.includes(id) && config.levels.some((l: { id: string }) => l.id === value))
         config.bindings[id] = value;
     return { ...config, published };
   } catch {
@@ -37,9 +43,10 @@ export async function saveLevels(data: Data, config: ChartConfig) {
   const problem = rankError(data.positions, config);
   if (problem) throw Error(problem);
   const levels = config.levels.map((l) => ({ ...l, title: l.title.trim() }));
-  const bindings = Object.entries(config.bindings).filter(([id]) => data.positions.some((p) => p.id === id));
-  let change = { organization, revision, levels, bindings: Object.fromEntries(bindings) };
+  // The RPC replaces the entire set. A locally hidden position can still be published.
+  const change = { organization, revision, levels, bindings: config.bindings };
   if (published) {
+    const bindings = Object.entries(config.bindings);
     change.bindings = Object.fromEntries(bindings.filter(([id]) => published.includes(id)));
     const { data: result, error } = await demoAuth.rpc('nama_demo_chart_settings', { p_change: change });
     if (error?.code === '40001') throw Error('سطوح تغییر کرده‌اند. صفحه را تازه‌سازی کنید.');
