@@ -142,38 +142,41 @@ for (const [width, height] of sizes)
     await expect(btn(page, 'شخصی‌سازی')).toBeEnabled();
   });
 
-test('Home resize preview matches final bounds and Escape cancels a pointer gesture', async ({
-  page,
-}, info) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const remote = await mount(page);
-  await page.goto('/#/dashboard');
-  await btn(page, 'شخصی‌سازی').click();
-  const card = page.locator('.home-card').first(),
-    grip = card.locator('.home-resize');
-  let r = await grip.boundingBox();
-  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(r.x - 320, r.y + 95, { steps: 10 });
-  await expect(card).toHaveClass(/home-preview/);
-  const preview = await card.boundingBox();
-  await page.screenshot({ path: info.outputPath('resize-preview.png') });
-  await page.mouse.up();
-  const final = await card.boundingBox();
-  for (const key of ['x', 'y', 'width', 'height'])
-    expect(Math.abs(final[key] - preview[key])).toBeLessThanOrEqual(1);
-  expect(remote.saves()).toBe(0);
-  const old = await card.getAttribute('data-height');
-  r = await grip.boundingBox();
-  await page.mouse.move(r.x + 5, r.y + 5);
-  await page.mouse.down();
-  await page.mouse.move(r.x + 5, r.y - 120, { steps: 6 });
-  await page.keyboard.press('Escape');
-  await page.mouse.up();
-  await expect(card).toHaveAttribute('data-height', old);
-  await btn(page, 'لغو تغییرات').click();
-  await expect(card).toHaveAttribute('data-height', '3');
-});
+for (const width of [1024, 1440])
+  test(
+    'Home resize preview matches final bounds and Escape cancels a pointer gesture ' + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      const remote = await mount(page);
+      await page.goto('/#/dashboard');
+      await btn(page, 'شخصی‌سازی').click();
+      const card = page.locator('.home-card').first(),
+        grip = card.locator('.home-resize');
+      let r = await grip.boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(Math.max(0, r.x - 600), r.y + 95, { steps: 10 });
+      await expect(card).toHaveClass(/home-preview/);
+      await expect(card).toHaveAttribute('data-width', '4');
+      const preview = await card.boundingBox();
+      await page.screenshot({ path: info.outputPath('resize-preview.png') });
+      await page.mouse.up();
+      const final = await card.boundingBox();
+      for (const key of ['x', 'y', 'width', 'height'])
+        expect(Math.abs(final[key] - preview[key])).toBeLessThanOrEqual(1);
+      expect(remote.saves()).toBe(0);
+      const old = await card.getAttribute('data-height');
+      r = await grip.boundingBox();
+      await page.mouse.move(r.x + 5, r.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(r.x + 5, r.y - 120, { steps: 6 });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await expect(card).toHaveAttribute('data-height', old);
+      await btn(page, 'لغو تغییرات').click();
+      await expect(card).toHaveAttribute('data-height', '3');
+    },
+  );
 
 test('Home can save an intentionally empty layout and blocks stale overwrites without losing the draft', async ({
   page,

@@ -78,7 +78,15 @@ export function Resize({
           2,
         );
         g.size = {
-          width: (g.cols === 1 ? w.width : width) as Widget['width'],
+          width: (g.cols === 1
+            ? w.width
+            : g.cols === 2
+              ? width === 2
+                ? 4
+                : w.width === 1
+                  ? 1
+                  : 2
+              : width) as Widget['width'],
           height: height as Widget['height'],
         };
         preview(g.size);
