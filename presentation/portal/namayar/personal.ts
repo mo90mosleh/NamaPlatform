@@ -49,7 +49,7 @@ export async function personalReply(q:string,{data,personId,admin,positionIds}:A
    return reply([wide?'اهداف جاری سازمان':'اهداف جاری دپارتمان‌های شما',...goals.cycles.map(c=>c.title),...(lines.length?lines:[empty])],'/dashboard','اهداف من');
  }
  if(/شاخص|kpi/.test(q)){
-   if(/چگونه|از کجا|کدام بخش|چطور/.test(q))return reply([admin?'شناسنامه شاخص‌ها را باز کنید و «ثبت مقادیر» را بزنید. شاخص، تاریخ و مقدار واقعی را انتخاب و ذخیره کنید.':'در شناسنامه شاخص‌ها، شاخص را باز کنید یا از «ثبت مقادیر» سابقه را ببینید. ثبت مقدار به دسترسی مدیر نیاز دارد.'],'/kpis?tab=profiles','شناسنامه شاخص‌ها');
+   if(/چگونه|از کجا|کدام بخش|چطور/.test(q))return reply([admin?'شناسنامه شاخص‌ها را باز کنید و «ثبت مقادیر» را بزنید. شاخص، تاریخ و مقدار واقعی را انتخاب و ذخیره کنید.':'برای مشاهدهٔ سابقه، شاخص مجاز را از فهرست شناسنامه‌ها باز کنید. ثبت مقدار به دسترسی مدیر نیاز دارد.'],'/kpis?tab=profiles','شناسنامه شاخص‌ها');
    if(organizationWide&&!admin&&!data.access?.all_kpis)return reply(['فهرست کل شاخص‌ها خارج از سطح دسترسی فعلی شماست.']);
    const department=/دپارتمان|واحد/.test(q);
    const ids=new Set(data.kpiOrgLinks?.filter(l=>department?l.org_unit_id&&units.has(l.org_unit_id):l.position_id&&assigned.has(l.position_id)).map(l=>l.kpi_id));

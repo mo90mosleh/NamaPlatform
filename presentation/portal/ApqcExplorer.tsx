@@ -38,7 +38,7 @@ export function ApqcExplorer({data, controls}: {data: Data; controls?: HTMLEleme
   const count = (code: string) => number.format(processes.filter(node => apqcContains(code, categoryFor(node.id))).length);
   const children = apqcChildren.get(branch) ?? [];
   const assigned = processes.filter(node => branch === 'unmapped' ? !isMapped(node.id) : categoryFor(node.id) === branch);
-  const renderCards = (codes: string[]) => <div className="apqc-grid">{codes.map(code => (
+  const renderCards = (codes: string[]) => <div data-tour="apqc-cards" className="apqc-grid">{codes.map(code => (
     <button type="button" key={code} className="apqc-card" onClick={() => setBranch(code)}>
       <span><bdi>{code}</bdi><Layers3 size={18}/></span>
       <strong dir="auto">{titleFor(code)}</strong>

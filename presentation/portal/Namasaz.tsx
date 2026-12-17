@@ -193,7 +193,7 @@ export function Namasaz({data, refresh, initial, onCommitted}: {
 
   return <div className="namasaz layout-page layout-fill" dir="rtl">
     {!initial && <><Heading title="نماساز" description="ساخت و ویرایش فرآیند، شاخص، ساختار سازمانی و هدف"/>
-    <div className="namasaz-grid layout-card-grid">{modules.map((module, index) => {
+    <div data-tour="builder" className="namasaz-grid layout-card-grid">{modules.map((module, index) => {
       const Icon = icons[index];
       return <button className="panel namasaz-card" key={module.title} type="button" disabled={busy}
         aria-pressed={category === index} onClick={() => {setCategory(index); choose();}}>

@@ -113,7 +113,7 @@ function QuickLinkList({storageKey, personId, defaults, destinations}: {
     }
   }
 
-  return <section className="panel quick-links" aria-labelledby="quick-links-title">
+  return <section data-tour="quick-links" className="panel quick-links" aria-labelledby="quick-links-title">
     <header className="quick-links-heading">
       <h2 id="quick-links-title">لینک‌های سریع</h2>
       <button type="button" className="secondary quick-link-add" aria-expanded={adding} aria-controls={adding ? 'quick-link-form' : undefined}

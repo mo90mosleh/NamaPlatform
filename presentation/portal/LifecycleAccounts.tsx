@@ -65,7 +65,7 @@ export function LifecycleAccounts({data}: {data:Data}) {
     <div className="layout-toolbar account-tools"><Link to="/admin/access" className="secondary">دسترسی سمت‌ها</Link></div>
     {error&&!dialog&&<p role="alert">{error}</p>}
     {notice&&<p role="status">{notice}</p>}
-    <div className="panel layout-table layout-scroll account-list-table" tabIndex={0}><table>
+    <div data-tour="accounts" className="panel layout-table layout-scroll account-list-table" tabIndex={0}><table>
       <thead><tr><th>شخص</th><th>سمت‌ها</th><th>حساب</th><th>وضعیت</th><th>عملیات</th></tr></thead>
       <tbody>{data.persons.map(person=>{
         const linked = byPerson.get(person.id);

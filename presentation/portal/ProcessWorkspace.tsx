@@ -27,7 +27,7 @@ export function ProcessWorkspace({data,section,refresh,detailId}:{data:Data;sect
  const [controls,setControls]=useState<HTMLDivElement|null>(null);
  return <div className={'process-workspace layout-page' + (section === 'map' ? ' layout-fill' : section === 'catalog' && !detailId ? ' layout-fill layout-list' : '')}>
   <div className="process-toolbar-row layout-toolbar">
-  <nav className="process-workspace-tabs" aria-label="بخش‌های مدیریت فرآیندها">
+  <nav data-tour="process-tabs" className="process-workspace-tabs" aria-label="بخش‌های مدیریت فرآیندها">
    {tabs.map(([id,label,to,Icon])=><Link key={id} to={to} className={section===id?'active':''} ariaLabel={label}><Icon size={17}/><span className="workspace-tab-label">{label}</span><span className="workspace-tab-label-short" aria-hidden="true">{mobileTabLabels[id]}</span></Link>)}
   </nav><div className="process-toolbar-controls" ref={setControls}/>
   </div>
@@ -39,7 +39,7 @@ export function ProcessWorkspace({data,section,refresh,detailId}:{data:Data;sect
     </select></label>
     {processId&&<Suspense fallback={null}><ProcessGovernance key={processId} data={data} id={processId} section="apqc" refresh={refresh}/></Suspense>}
   </Modal>}
-  <section className="process-workspace-body layout-grow layout-column" aria-label={section==='catalog'?'شناسنامه فرآیندها':tabs.find(x=>x[0]===section)?.[1]}>
+  <section data-tour="process-body" className="process-workspace-body layout-grow layout-column" aria-label={section==='catalog'?'شناسنامه فرآیندها':tabs.find(x=>x[0]===section)?.[1]}>
    <Suspense fallback={<p className="loading" role="status">در حال دریافت بخش فرآیندها…</p>}>{section==='architecture'?<Architecture data={data} controls={controls} refresh={refresh} embedded/>:section==='map'?<ProcessMap data={data} refresh={refresh} controls={controls}/>:section==='apqc'?<GovernanceOverview key={section} data={data} section={section} controls={controls}/>:detailId?<ProcessProfile key={detailId} data={data} id={detailId} refresh={refresh}/>:<ProcessCatalog data={data} embedded/>}</Suspense>
   </section>
  </div>;

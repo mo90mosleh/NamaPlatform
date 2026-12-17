@@ -295,7 +295,7 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
  const expandableGoals=filtered.filter(goal=>resultsFor(goal).length>0);
  const allResultsExpanded=expandableGoals.length>0&&expandableGoals.every(isExpanded);
  const toggleResultsLabel=allResultsExpanded?'بستن همهٔ نتایج کلیدی':'باز کردن همهٔ نتایج کلیدی';
- const goals=<div className="okr-goals-content">
+ const goals=<div data-tour="okr-goals" className="okr-goals-content">
   <div className="okr-goal-toolbar"><label className="okr-search"><Search size={17}/><input value={search} placeholder="نام یا کد هدف" onChange={e=>setSearch(e.target.value)} aria-label="جست‌وجوی اهداف"/></label>
    <select aria-label="سطح اهداف" value={scope} onChange={e=>setScope(e.target.value)}><option value="ALL">همه سطوح</option><option value="COMPANY">سازمانی</option><option value="DEPARTMENT">دپارتمانی</option></select>
    <div className="okr-view-toggle" role="group" aria-label="نمایش اهداف"><button type="button" className={listView==='tree'?'active':''} aria-label="درختی" title="درختی" onClick={()=>setListView('tree')} aria-pressed={listView==='tree'}><LayoutList size={16}/><span>درختی</span></button><button type="button" className={listView==='table'?'active':''} aria-label="جدولی" title="جدولی" onClick={()=>setListView('table')} aria-pressed={listView==='table'}><Table2 size={16}/><span>جدولی</span></button></div>
@@ -347,10 +347,10 @@ export function OkrWorkspace({data,objectiveId}:{data:Data;objectiveId?:string})
   })}</tbody></table></div>:<p className="okr-empty">نتیجهٔ کلیدی مطابق فیلتر پیدا نشد.</p>}
  </section>;
  return <div ref={ref} className={'okr-workspace layout-page okr-workspace-'+tab+(tab==='strategy' ? ' layout-fill' : '')}>
-  <div className="module-toolbar layout-toolbar">
+  <div data-tour="okr-tabs" className="module-toolbar layout-toolbar">
    <nav className="process-workspace-tabs" aria-label="بخش‌های مدیریت OKR">{tabs.filter(t=>canEdit||t!=='monitor').map((t,i)=><button key={t} className={tab===t?'active':''} aria-label={titleByTab[t]} aria-current={tab===t?'page':undefined} onClick={()=>go(t==='strategy'?'/okr':'/okr?tab='+t)}>{i===0?<Network size={17}/>:i===1?<Target size={17}/>:<ChartColumnIncreasing size={17}/>}<span className="workspace-tab-label">{titleByTab[t]}</span><span className="workspace-tab-label-short" aria-hidden="true">{['مرور','اهداف','پایش'][i]}</span></button>)}</nav>
    <div className="okr-heading-actions"><label className="okr-cycle-control"><CalendarDays size={16}/><select aria-label="دوره OKR" value={cycle?.id??''} onChange={e=>{setActiveCycle(e.target.value);setSelectedId(null);setSelectedPillars([]);}}>{!portfolio.cycles.length&&<option value="">دوره‌ای تعریف نشده</option>}{portfolio.cycles.map(c=><option key={c.id} value={c.id}>{c.title} {c.status==='PLANNING'?'· برنامه‌ریزی':''}</option>)}</select><ChevronDown size={13}/></label>
-    {canEdit&&<button className="okr-button okr-button-primary" onClick={()=>showForm('objective')}><Plus size={17}/>هدف جدید</button>}
+    {canEdit&&<button className="okr-button okr-button-primary" data-tour="okr-new" onClick={()=>showForm('objective')}><Plus size={17}/>هدف جدید</button>}
     {canEdit&&<EditAction secondary label="تنظیمات OKR" onClick={()=>{setSelectedId(null);setSettingsSection('cycles');setCycleManagerOpen(true);setError('');setFeedback('');}}/>}
    </div>
   </div>

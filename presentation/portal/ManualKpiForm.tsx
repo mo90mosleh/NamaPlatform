@@ -99,7 +99,7 @@ function DefinitionForm({
     }
   }
   return (
-    <form className={'account-form account-form-grid' + (custom ? ' review-definition-form' : '')} onSubmit={save}>
+    <form data-tour="kpi-definition" className={'account-form account-form-grid' + (custom ? ' review-definition-form' : '')} onSubmit={save}>
       <h2>{id ? 'ویرایش شاخص' : 'تعریف شاخص'}</h2>
       {operation.fields
         .filter((f) => f.name !== 'record' && (!custom || !['position_id','org_unit_id'].includes(f.name)))
@@ -146,7 +146,7 @@ function DefinitionForm({
         </label>
       )}
       {custom && <section className="review-position-field review-definition-wide">
-        <label>سطح ارزیابی
+        <label data-tour="kpi-level">سطح ارزیابی
           <select value={level} onChange={(event) => {
             const next = event.target.value as Level | '';
             setLevel(next);

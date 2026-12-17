@@ -7,3 +7,7 @@
 - Run the full Playwright suite on every push and pull request. Responsive and functional regressions must fail the CI check before Pages can deploy.
 - Add executable desktop and mobile coverage for each new route and routed mode. Keep the route coverage checker in sync with any dispatch changes.
 - Preserve existing feature assertions. Extend them for changed interactions and review the CI HTML report, screenshots, and traces when checks fail.
+
+# Namayar and guided tours
+
+- Whenever a user-facing feature, workflow, route, form, dialog or major UI control changes, review and update Namayar knowledge, navigation, contextual guidance and guided tours in the same change. Keep stable data-tour targets, effective permissions, feature availability, local answers and desktop/mobile tests in sync. Run the knowledge coverage tests with npm test from presentation.

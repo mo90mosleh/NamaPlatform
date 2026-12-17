@@ -297,7 +297,7 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
 
   return <div className={'kpi-workspace layout-page'+(tab==='dashboard'&&model.cards.length>0&&cards.length<=4?' kpi-workspace-fit layout-fill':tab==='profiles'&&!entryOpen?' layout-fill layout-list':'')}>
     <div className="module-toolbar layout-toolbar">
-      <nav className="process-workspace-tabs" aria-label="بخش‌های شاخص‌های عملکرد">
+      <nav data-tour="kpi-tabs" className="process-workspace-tabs" aria-label="بخش‌های شاخص‌های عملکرد">
         {tabs.filter(([id])=>id!=='power-bi'||showReports).map(([id, title, Icon, shortTitle]) => <button key={id} type="button" className={tab === id ? 'active' : ''}
           aria-label={title} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id==='dashboard'?'/kpis':'/kpis?tab='+id)}><Icon size={17}/><span className="workspace-tab-label">{title}</span><span className="workspace-tab-label-short" aria-hidden="true">{shortTitle}</span></button>)}
       </nav>
@@ -310,7 +310,7 @@ export function KpiMonitoring({data, profiles, reportId,refresh,newKpi}: {data: 
           aria-label="پاک کردن تاریخ" title="پاک کردن تاریخ"
           onClick={()=>{setStart('');setEnd('');}}><Eraser size={18} aria-hidden="true"/></button>
       </div>}
-      {tab==='profiles'&&newKpi&&<button type="button" className="primary" disabled={entryOpen} onClick={newKpi}><Plus size={16}/>شاخص جدید</button>}
+      {tab==='profiles'&&newKpi&&<button type="button" className="primary" data-tour="new-kpi" disabled={entryOpen} onClick={newKpi}><Plus size={16}/>شاخص جدید</button>}
       {tab === 'profiles'&&<button type="button" className="primary" data-tour="kpi-entry" aria-expanded={entryOpen}
         onClick={()=>setEntryOpen(!entryOpen)}>{entryOpen&&stagedDemo?'انصراف':<><Save size={16}/>ثبت مقادیر</>}</button>}
     </div>

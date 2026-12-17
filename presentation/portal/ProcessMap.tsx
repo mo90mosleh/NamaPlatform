@@ -71,7 +71,7 @@ export function ProcessMap({data,refresh,controls}:{data:Data;refresh:()=>Promis
   <bdi>{node.code}</bdi><span>{node.name}</span>
  </button>;
  return <div className="process-map layout-grow layout-column">
-  <div className="process-map-tools layout-toolbar">
+  <div data-tour="map-controls" className="process-map-tools layout-toolbar">
    <div className="process-map-search-wrap"><label className="process-map-search"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="نام یا کد فرآیند" aria-label="جست‌وجوی فرآیند روی نقشه"/>{search&&<button className="icon-button" aria-label="پاک کردن جست‌وجو" onClick={()=>setSearch('')}><X size={14}/></button>}</label>
     {search.trim()&&<div className="pm-search-results" aria-label="نتایج جست‌وجوی نقشه">{filtered.length?filtered.map(p=><button key={p.id} onClick={()=>reveal(p.id)}><strong>{p.name}</strong><small>{data.units.find(u=>u.id===p.owner_org_unit_id)?.name??'بدون دپارتمان'} · {p.code}</small></button>):<p>فرآیندی پیدا نشد.</p>}</div>}
    </div>

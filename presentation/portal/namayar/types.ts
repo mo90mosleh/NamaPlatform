@@ -6,4 +6,4 @@ export type AllowedData={organization:{id:string;name:string;display_name:string
 export type PageType='dashboard'|'chart'|'architecture'|'process-map'|'process-list'|'process'|'kpi-list'|'kpi'|'okr'|'documents'|'login'|'admin'|'settings'|'unknown';
 export type PageContext={path:string;pageType:PageType;title:string;entity:EntityRef|null;entityData:Record<string,unknown>|null;status:string;questions:string[];links:AssistantLink[];dataSource:'live'|'snapshot'|'unspecified'};
 export type AssistantLink={label:string;href:string;external?:boolean;entity?:EntityRef};
-export type Reply={paragraphs:string[];links:AssistantLink[];sources:AssistantLink[];navigate?:string;navigateEntity?:EntityRef;action?:'tour';clarify?:boolean};
+export type Reply={task?:string;paragraphs:string[];links:AssistantLink[];sources:AssistantLink[];navigate?:string;navigateEntity?:EntityRef;action?:'tour';clarify?:boolean};

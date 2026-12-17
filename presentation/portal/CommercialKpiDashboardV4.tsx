@@ -158,7 +158,7 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
       <button type="button" className="secondary kpi-clear-dates" aria-label="پاک کردن تاریخ" disabled={!from&&!to} onClick={()=>{F('');T('');R('بازه دلخواه');}}><Eraser size={18}/></button>
     </div>
   );
-  return <div className="commercial-kpi-dashboard kpi-review">
+  return <div data-tour="kpi-charts" className="commercial-kpi-dashboard kpi-review">
     {dateToolbar === undefined ? dateFilters : dateToolbar ? createPortal(dateFilters, dateToolbar) : null}
     {errorDates&&<p role="alert" className="alert error">تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد.</p>}
     {state.writeError&&!draft&&<p role="alert" className="alert error">{state.writeError} <button type="button" className="secondary" onClick={state.retry}>بازخوانی داشبورد</button></p>}
