@@ -72,6 +72,10 @@
   margin: 0;
 }
 
+/* Keep even elevated, highlighted SVG edges beneath the node and header layers. */
+.position-flow .react-flow__edges {
+  z-index: 0;
+}
 .position-cluster {
   position: absolute;
   background: rgb(105 112 122/0.045);

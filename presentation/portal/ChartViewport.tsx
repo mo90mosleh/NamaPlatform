@@ -1,4 +1,4 @@
-import { positionLayout, type Cluster } from './position-layout';
+import { positionLayout, sharedPrefixes, type Cluster } from './position-layout';
 import { useCanvasResize } from './useCanvasResize';
 import { DepartmentPositions } from './DepartmentPositions';
 import './department-chart.css';
@@ -165,7 +165,21 @@ const OrganizationNode = memo(function OrganizationNode({ data, id }: NodeProps<
 });
 const nodeTypes = { organization: OrganizationNode };
 function ReportingEdge({ data, style }: EdgeProps) {
-  return <path className="react-flow__edge-path" d={String(data?.path)} fill="none" style={style} />;
+  const skip = Number(data?.skip ?? 0);
+  // Keep the dash and line in the same coordinate system as the React Flow
+  // viewport, including while zooming. Only the common prefix is unpainted.
+  return (
+    <path
+      className="react-flow__edge-path"
+      d={String(data?.path)}
+      fill="none"
+      style={{
+        ...style,
+        vectorEffect: 'none',
+        strokeDasharray: skip ? '0 ' + skip + ' ' + data?.length + ' 0' : undefined,
+      }}
+    />
+  );
 }
 const edgeTypes = { reporting: ReportingEdge };
 const MIN = 0.01,
@@ -291,6 +305,10 @@ function InteractiveChart({
   );
   const edges = useMemo(() => {
     const ids = new Set(layout.map((n) => n.id));
+    const highlighted = new Set(
+      layout.filter((n) => n.parentId && pathIds.has(n.id) && pathIds.has(n.parentId)).map((n) => n.id),
+    );
+    const skips = grouped && sharedPrefixes(grouped.routes, highlighted);
     return layout
       .filter((n) => n.id !== focusId && n.parentId && ids.has(n.parentId))
       .map((n) => ({
@@ -299,6 +317,16 @@ function InteractiveChart({
         target: n.id,
         type: grouped ? 'reporting' : 'smoothstep',
         data: {
+          skip: skips?.get(n.id),
+          length: grouped?.routes
+            .get(n.id)
+            ?.reduce(
+              (total, point, i, path) =>
+                i === 0
+                  ? 0
+                  : total + Math.abs(point[0] - path[i - 1][0]) + Math.abs(point[1] - path[i - 1][1]),
+              0,
+            ),
           path:
             'M' +
             grouped?.routes
@@ -306,19 +334,14 @@ function InteractiveChart({
               ?.map((p) => p.join(','))
               .join(' L'),
         },
-        zIndex: pathIds.has(n.id) && pathIds.has(n.parentId!) ? 1 : 0,
+        zIndex: highlighted.has(n.id) ? 1 : 0,
         pathOptions: { borderRadius: 0, offset: 0, stepPosition: 0.5 },
         markerEnd: n.departmentPositions
           ? { type: MarkerType.ArrowClosed, color: '#507093', width: 14, height: 14 }
           : undefined,
         style: {
-          stroke:
-            pathIds.has(n.id) && pathIds.has(n.parentId!)
-              ? '#008173'
-              : n.departmentPositions
-                ? '#507093'
-                : '#869490',
-          strokeWidth: pathIds.has(n.id) && pathIds.has(n.parentId!) ? 3.4 : n.departmentPositions ? 2 : 1.75,
+          stroke: highlighted.has(n.id) ? '#008173' : n.departmentPositions ? '#507093' : '#869490',
+          strokeWidth: highlighted.has(n.id) ? 3.4 : n.departmentPositions ? 2 : 1.75,
         },
         interactionWidth: 16,
         focusable: false,
@@ -421,6 +444,7 @@ function InteractiveChart({
         }}
       >
         <ReactFlow<ItemNode>
+          className={grouped ? 'position-flow' : undefined}
           nodes={nodes}
           edges={edges}
           edgeTypes={edgeTypes}

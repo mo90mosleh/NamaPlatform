@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { positionLayout, positionRanks } from '../portal/position-layout.ts';
+import { positionLayout, positionRanks, sharedPrefixes } from '../portal/position-layout.ts';
 import { rankError } from '../portal/chart-levels.ts';
 import { visibleChartItems } from '../portal/chart-layout.ts';
 import { plan, review, freq, clean } from '../portal/kpi-workbook.ts';
@@ -57,7 +57,15 @@ for (const direction of ['vertical', 'horizontal'])
           };
           for (const n of cards)
             if (n.id !== id && n.id !== parent) assert.ok(!collide(segment, n), id + ' crosses ' + n.id);
-          for (const g of clusters) assert.ok(!collide(segment, g.header), id + ' crosses header ' + g.id);
+          for (const g of clusters) {
+            if (!collide(segment, g.header)) continue;
+            const target = cards.find((n) => n.id === id);
+            assert.equal(g.id, target.unitId, id + ' crosses unrelated header ' + g.id);
+            assert.equal(i, path.length - 1, 'only the final drop may pass behind its header');
+            assert.equal(x, u);
+            assert.equal(x, target.x + target.width / 2);
+            assert.equal(v, target.y);
+          }
         }
       }
     }
@@ -111,4 +119,147 @@ test('mixed Jalali period plan, leap day, duplicate/empty/unauthorized and corre
   );
   assert.throws(() => review([], rows, []));
   assert.ok(plan(Array(14).fill(choices[0]), iso('۱۴۰۳/۰۱/۰۱'), iso('۱۴۰۳/۱۲/۳۰')).error);
+});
+
+for (const direction of ['vertical', 'horizontal']) {
+  const vertical = direction === 'vertical';
+  function anchors(a, b) {
+    return vertical
+      ? [
+          [a.x + a.width / 2, a.y + a.height],
+          [b.x + b.width / 2, b.y],
+        ]
+      : [
+          [a.x, a.y + a.height / 2],
+          [b.x + b.width, b.y + b.height / 2],
+        ];
+  }
+
+  test('centered straight reporting edges regardless of portraits, zoom and folding ' + direction, () => {
+    for (const count of [0, 1, 2, 6]) {
+      const items = ['ceo', 'manager', 'supervisor', 'expert'].map((id, i, ids) => ({
+        ...seat(id, ids[i - 1] ?? null, i ? 'sales' : 'hq', i),
+        people: Array.from({ length: count }, () => ({})),
+      }));
+      for (const closed of [[], ['sales'], []]) {
+        const { cards, clusters, routes } = positionLayout(items, true, direction, new Set(closed));
+        assert.equal(routes.size, closed.length ? 1 : 3);
+        for (const [id, path] of routes) {
+          const b = cards.find((n) => n.id === id),
+            a = cards.find((n) => n.id === b.parentId);
+          assert.deepEqual(path, anchors(a, b));
+        }
+        if (vertical) {
+          const header = clusters[0].header;
+          const x = routes.get('manager')[0][0];
+          assert.equal(x, header.x + header.width / 2);
+          assert.ok(
+            header.y > routes.get('manager')[0][1] && header.y + header.height < routes.get('manager')[1][1],
+          );
+        }
+      }
+    }
+  });
+
+  test('one distribution trunk, centered endpoints and highlight ownership ' + direction, () => {
+    const items = [
+      seat('root', null, 'hq', 0),
+      ...['u', 'v', 'w', 'x', 'y'].map((id) => seat(id, 'root', id, 1)),
+    ].map((n) => ({ ...n, people: [{}] }));
+    const { cards, routes } = positionLayout(items, true, direction, new Set());
+    const root = cards.find((n) => n.id === 'root');
+    const axis = vertical ? 1 : 0;
+    const bus = routes.get('u')[1][axis];
+    for (const [id, path] of routes) {
+      const target = cards.find((n) => n.id === id);
+      assert.deepEqual([path[0], path.at(-1)], anchors(root, target));
+      if (id === 'w') assert.equal(path.length, 2);
+      else {
+        assert.equal(path.length, 4);
+        assert.equal(path[1][axis], bus);
+        assert.equal(path[2][axis], bus);
+        assert.equal(path[2][1 - axis], path.at(-1)[1 - axis]);
+      }
+    }
+    const trunk = Math.abs(routes.get('u')[0][axis] - bus);
+    const arm = Math.abs(routes.get('u')[2][1 - axis] - routes.get('v')[2][1 - axis]);
+    for (const id of routes.keys()) {
+      const skips = sharedPrefixes(routes, new Set([id]));
+      assert.equal(skips.has(id), false);
+      assert.equal(skips.size, 4);
+      for (const length of skips.values()) assert.ok(length >= trunk);
+      if (id === 'u') {
+        assert.equal(skips.get('v'), trunk + arm);
+        assert.equal(skips.get('w'), trunk);
+      }
+    }
+  });
+
+  test('skips take a free centerline and only divert for an intervening card ' + direction, () => {
+    const root = seat('r', null, 'hq', 0),
+      leaf = seat('l', 'r', 'sales', 2);
+    const sibling = seat('s', 'r', 'next', 1);
+    const byId = (layout, id) => layout.cards.find((n) => n.id === id);
+    const open = positionLayout([root, leaf, sibling], true, direction, new Set());
+    assert.equal(open.routes.get('l').length, 4);
+    const blocked = positionLayout([root, leaf, { ...sibling, unitId: 'sales' }], true, direction, new Set());
+    const route = blocked.routes.get('l');
+    assert.deepEqual([route[0], route.at(-1)], anchors(byId(blocked, 'r'), byId(blocked, 'l')));
+    const middle = byId(blocked, 's');
+    assert.equal(route.length, 6);
+    for (let i = 1; i < route.length; i++) {
+      const [x, y] = route[i - 1],
+        [u, v] = route[i];
+      assert.ok(x === u || y === v);
+      assert.ok(
+        !collide(
+          { x: Math.min(x, u), y: Math.min(y, v), width: Math.abs(u - x), height: Math.abs(v - y) },
+          middle,
+        ),
+      );
+    }
+    const folded = positionLayout(
+      [root, leaf, { ...sibling, unitId: 'sales' }],
+      true,
+      direction,
+      new Set(['sales']),
+    );
+    assert.deepEqual([...folded.routes.keys()], ['s']);
+    assert.deepEqual(folded.routes.get('s'), anchors(byId(folded, 'r'), byId(folded, 's')));
+  });
+}
+
+test('lateral neighbours and longer same-rank hops preserve endpoint identities', () => {
+  const parent = seat('p', null, 'hq', 0);
+  const target = seat('t', 'p', 'hq', 0);
+  const intervening = seat('m', null, 'hq', 0);
+  for (const direction of ['vertical', 'horizontal']) {
+    const near = positionLayout([parent, target], true, direction, new Set());
+    assert.equal(near.routes.get('t').length, 2);
+    const far = positionLayout([parent, intervening, target], true, direction, new Set());
+    assert.deepEqual([...far.routes.keys()], ['t']);
+    const path = far.routes.get('t');
+    assert.ok(path.length > 2);
+    const middle = far.cards.find((n) => n.id === 'm');
+    for (let i = 1; i < path.length; i++) {
+      const [x, y] = path[i - 1],
+        [u, v] = path[i];
+      assert.ok(x === u || y === v);
+      assert.ok(
+        !collide(
+          { x: Math.min(x, u), y: Math.min(y, v), width: Math.abs(u - x), height: Math.abs(v - y) },
+          middle,
+        ),
+      );
+    }
+  }
+  // A root on its own has no cluster. Add a subordinate so the upper route
+  // must clear the manager's actual department header.
+  const up = positionLayout(
+    [{ ...target, unitId: 'other' }, parent, seat('child', 'p', 'hq', 1)], true, 'horizontal', new Set(),
+  );
+  const source = up.clusters.find((g) => g.id === 'hq');
+  const path = up.routes.get('t');
+  assert.equal(path.length, 4);
+  assert.ok(path[1][0] < source.header.x && path[2][0] < source.header.x);
 });

@@ -1217,3 +1217,126 @@ test('single entry and corrections still show the authoritative history', async 
   await history.locator('summary').click();
   await expect(history.locator('li')).toContainText('12.5');
 });
+
+test('centered position stems, shared stroke and opaque portrait and header layers', async ({
+  page,
+}, info) => {
+  test.setTimeout(75000);
+  await mountDemo(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/#/organization/chart');
+  const chart = page.locator('.position-flow');
+  const node = (title) =>
+    chart
+      .locator('.react-flow__node')
+      .filter({ has: page.locator('.position-node-text strong').filter({ hasText: title }) })
+      .first();
+  const paths = chart.locator('.react-flow__edge-path');
+  const focused = (title) => node(title).locator('.org-position-node.on-reporting-path');
+  const fit = async () => {
+    await page.getByRole('button', { name: 'نمایش کل چارت', exact: true }).click();
+    await page.mouse.move(1, 1);
+  };
+  async function checkGeometry(vertical) {
+    await expect
+      .poll(() =>
+        paths.evaluateAll((paths, vertical) => {
+          const rects = new Map(
+            Array.from(document.querySelectorAll('.position-flow .react-flow__node'), (n) => [
+              n.dataset.id,
+              n.querySelector('.flow-org-node').getBoundingClientRect(),
+            ]),
+          );
+          if (paths.length !== rects.size - 1 || !paths.length) return ['incomplete'];
+          return paths.flatMap((path) => {
+            const [from, to] = path.closest('.react-flow__edge').dataset.id.split('->');
+            const start = rects.get(from),
+              end = rects.get(to);
+            if (!start || !end) return [to];
+            const point = (l) => path.getPointAtLength(l).matrixTransform(path.getScreenCTM());
+            const a = point(0),
+              b = point(path.getTotalLength());
+            const anchor = (r, source) =>
+              vertical
+                ? [(r.left + r.right) / 2, source ? r.bottom : r.top]
+                : [source ? r.left : r.right, (r.top + r.bottom) / 2];
+            const [x, y] = anchor(start, true),
+              [u, v] = anchor(end, false);
+            if (Math.max(Math.abs(x - a.x), Math.abs(y - a.y), Math.abs(u - b.x), Math.abs(v - b.y)) > 0.6)
+              return ['off center ' + to];
+            const commands = path.getAttribute('d').split(' L');
+            const aligned = Math.abs(vertical ? x - u : y - v) < 0.1;
+            if (commands.length !== (aligned ? 2 : 4)) return ['unnecessary bend ' + to];
+            return [];
+          });
+        }, vertical),
+      )
+      .toEqual([]);
+  }
+  await expect(node('اپراتور مونتاژ')).toBeVisible();
+  await page.getByRole('radio', { name: 'عمودی', exact: true }).click();
+  await fit();
+  await checkGeometry(true);
+  await node('اپراتور مونتاژ').locator('.node-select').hover();
+  await expect(focused('مدیر عامل')).toHaveCount(1);
+  await expect(focused('مسئول تولید')).toHaveCount(1);
+  await expect(focused('مدیر فروش')).toHaveCount(0);
+  const direct = chart.locator('.react-flow__edge[data-id*="مدیر عامل->"] .react-flow__edge-path');
+  await expect
+    .poll(() =>
+      direct.evaluateAll((paths) =>
+        paths
+          .filter((p) => getComputedStyle(p).strokeDasharray === 'none')
+          .map((p) => [
+            p.closest('.react-flow__edge').dataset.id.split('|').at(-1),
+            getComputedStyle(p).stroke,
+          ]),
+      ),
+    )
+    .toEqual([['مسئول تولید', 'rgb(0, 129, 115)']]);
+  const header = chart
+    .locator('.position-cluster button')
+    .filter({ has: page.getByText('تولید', { exact: true }) });
+  // With the stem directly behind the header and avatar, hiding the SVG layer
+  // must not change any pixels in their opaque centers, even on the active path.
+  for (const target of [header, node('مسئول تولید').locator('.person-avatar-button').first()]) {
+    const rect = await target.boundingBox();
+    const clip = {
+      x: Math.floor(rect.x + rect.width * 0.36),
+      y: Math.floor(rect.y + rect.height * 0.22),
+      width: Math.floor(rect.width * 0.28),
+      height: Math.floor(rect.height * 0.54),
+    };
+    const visible = await page.screenshot({ clip, animations: 'disabled' });
+    const hidden = await page.screenshot({
+      clip,
+      animations: 'disabled',
+      style: '.position-flow .react-flow__edges{visibility:hidden!important}',
+    });
+    expect(visible.equals(hidden)).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath('highlighted-stems.png'), animations: 'disabled' });
+  await header.click();
+  await expect(node('اپراتور مونتاژ')).toHaveCount(0);
+  await checkGeometry(true);
+  await header.click();
+  await expect(node('اپراتور مونتاژ')).toBeVisible();
+  await checkGeometry(true);
+  await node('مدیر فروش').locator('.node-toggle').click();
+  await expect(node('سرپرست فروش')).toHaveCount(0);
+  await checkGeometry(true);
+  await node('مدیر فروش').locator('.node-toggle').click();
+  await expect(node('سرپرست فروش')).toBeVisible();
+  await page.getByRole('radio', { name: 'افقی', exact: true }).click();
+  await fit();
+  await checkGeometry(false);
+  await page.getByRole('button', { name: 'بزرگ‌نمایی چارت', exact: true }).click();
+  await checkGeometry(false);
+  await page.getByRole('radio', { name: 'عمودی', exact: true }).click();
+  await fit();
+  await node('مدیر فروش').locator('.node-select').click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'تمرکز روی شاخهٔ انتخاب‌شده', exact: true }).click();
+  await expect(paths).toHaveCount(2);
+  await checkGeometry(true);
+});

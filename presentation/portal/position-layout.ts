@@ -131,102 +131,166 @@ export function positionLayout(
   }
   const byId = new Map(cards.map((n) => [n.id, n]));
   const routes = new Map<string, Point[]>();
-  // Route only real endpoints. If a parent is folded, its external reports
-  // remain visible without drawing a false edge to a different position.
-  const parents = new Map<number, string[]>();
+  const senders = new Map<number, Set<string>>();
   for (const card of cards) {
-    const source = byId.get(card.parentId ?? '');
-    if (!source) continue;
-    if (!parents.has(source.row)) parents.set(source.row, []);
-    const senders = parents.get(source.row)!;
-    if (!senders.includes(source.id)) senders.push(source.id);
+    const parent = byId.get(card.parentId ?? '');
+    if (!parent) continue;
+    if (!senders.has(parent.row)) senders.set(parent.row, new Set());
+    senders.get(parent.row)!.add(parent.id);
   }
+
+  // Work in (cross-axis, reporting-axis) coordinates. The reporting axis
+  // increases down the page or towards the left in the RTL layout.
+  const project = ([cross, depth]: Point): Point => (vertical ? [cross, depth] : [-depth, cross]);
+  const cross = (c: Box) => (vertical ? c.x : c.y);
+  const span = (c: Box) => (vertical ? c.width : c.height);
+  const center = (c: Box) => cross(c) + span(c) / 2;
+  const start = (c: Box) => (vertical ? c.y : -c.x - c.width);
+  const end = (c: Box) => (vertical ? c.y + c.height : -c.x);
+  const laneFor = new Map<string, number>();
+  for (const ids of senders.values()) {
+    let i = 0;
+    for (const id of ids) {
+      const parent = byId.get(id)!;
+      const ratio = ++i / (ids.size + 1);
+      laneFor.set(id, vertical ? parent.y + rowHeight + 14 + ratio * 26 : end(parent) + 20 + ratio * 38);
+    }
+  }
+
+  // Only skipped ranks can obstruct a forward drop. Keep the destination
+  // header and portrait out of the obstacle list: they mask the line in the DOM.
+  function drop(a: Card, b: Card, bus: number, approach: number) {
+    const target = center(b);
+    const blocked: [number, number][] = [];
+    function reserve(box: Box, overhang = 0) {
+      if (end(box) <= bus || start(box) >= approach) return;
+      blocked.push([cross(box) - overhang - 6, cross(box) + span(box) + 6]);
+    }
+    for (const card of cards) {
+      if (card.row > a.row && card.row < b.row) reserve(card, vertical ? 0 : chartInsets(card).top);
+    }
+    for (const g of clusters) {
+      if (g.id !== b.unitId && g.id !== a.unitId) reserve(g);
+      else reserve(g.header);
+    }
+    const clear = (x: number) => blocked.every(([l, r]) => x <= l || x >= r);
+    if (clear(target)) return target;
+    // Pick the shortest detour, preferring fewer bends and then proximity
+    // to the destination. Interval boundaries are already padded.
+    const origin = center(a);
+    const cost = (x: number) => Math.abs(x - origin) + Math.abs(x - target);
+    return [origin, ...blocked.flat()]
+      .filter(clear)
+      .sort(
+        (x, y) =>
+          cost(x) - cost(y) ||
+          Number(y === origin) - Number(x === origin) ||
+          Math.abs(x - target) - Math.abs(y - target),
+      )[0];
+  }
+
   for (const b of cards) {
     const a = byId.get(b.parentId ?? '');
+    // A folded manager must never be replaced with a different parent.
     if (!a) continue;
-    const senders = parents.get(a.row)!;
-    const offset = (senders.indexOf(a.id) + 1) / (senders.length + 1);
-    const ax = a.x + a.width / 2,
-      bx = b.x + b.width / 2,
-      ay = a.y + a.height / 2,
-      by = b.y + b.height / 2;
-    const group = clusters.find((g) => g.id === b.unitId);
-    const same = a.row === b.row;
-    const skips = b.row > a.row + 1;
+    const bus = laneFor.get(a.id)!;
+    const from = center(a),
+      to = center(b);
     let points: Point[];
-    if (vertical) {
-      const bus = a.y + rowHeight + 14 + offset * 26;
-      const foot = a.y + a.height;
-      // Incoming stems use the clear space just to the right of portraits.
-      const arrival = bx + (b.people?.length ? 78 : 0);
-      const landing =
-        b.y -
-        Math.max(
-          ...cards.filter((n) => n.row === b.row && n.unitId === b.unitId).map((n) => chartInsets(n).top),
-        ) -
-        4;
-      const header = group && group.y > b.y - step;
-      if (same) {
-        const adjacent = Math.abs(ax - bx) <= 252;
-        const sign = Math.sign(bx - ax);
-        points = adjacent
-          ? [
-              [ax + sign * 106, Math.min(ay, by)],
-              [bx - sign * 106, Math.min(ay, by)],
-            ]
-          : [
-              [ax, foot],
-              [ax, bus],
-              [bx, bus],
-              [bx, b.y + b.height],
-            ];
-      } else if (header || skips) {
-        const left = group?.x ?? b.x - 8,
-          right = left + (group?.width ?? 228);
-        const lane = ax < bx ? left - 5 : right + 5;
+    if (a.row === b.row) {
+      // Neighbours can connect laterally. For a longer hop use the clear
+      // rank gutter rather than traversing other positions on this rank.
+      const adjacent = !cards.some(
+        (n) => n.row === a.row && center(n) > Math.min(from, to) && center(n) < Math.max(from, to),
+      );
+      const sign = Math.sign(to - from);
+      const left = from + (sign * span(a)) / 2,
+        right = to - (sign * span(b)) / 2;
+      const midA = (start(a) + end(a)) / 2,
+        midB = (start(b) + end(b)) / 2;
+      // In RTL a lateral edge can run upwards through its own department
+      // header. Only a destination header may intentionally mask an arrival.
+      const crossesHeader =
+        !vertical &&
+        clusters.some(
+          ({ id, header }) =>
+            id !== b.unitId &&
+            start(header) < midA &&
+            end(header) > midA &&
+            cross(header) < Math.max(left, right) &&
+            cross(header) + span(header) > Math.min(left, right),
+        );
+      if (adjacent && !crossesHeader) {
+        const half = (left + right) / 2;
+        points =
+          midA === midB
+            ? [
+                [left, midA],
+                [right, midB],
+              ]
+            : [
+                [left, midA],
+                [half, midA],
+                [half, midB],
+                [right, midB],
+              ];
+      } else if (vertical) {
+        const exit = left + sign * 7,
+          entry = right - sign * 7;
         points = [
-          [ax, foot],
-          [ax, bus],
-          [lane, bus],
-          [lane, landing],
-          [arrival, landing],
-          [arrival, b.y],
+          [left, midA],
+          [exit, midA],
+          [exit, bus],
+          [entry, bus],
+          [entry, midB],
+          [right, midB],
         ];
-      } else
+      } else {
         points = [
-          [ax, foot],
-          [ax, bus],
-          [arrival, bus],
-          [arrival, b.y],
+          [from, end(a)],
+          [from, bus],
+          [to, bus],
+          [to, end(b)],
         ];
+      }
     } else {
-      const bus = a.x - 20 - offset * 38;
-      if (same) {
-        points = [
-          [a.x, ay],
-          [bus, ay],
-          [bus, by],
-          [b.x, by],
-        ];
-      } else if (skips) {
-        const lane = (group?.y ?? b.y - top - 52) - 10;
-        points = [
-          [a.x, ay],
-          [bus, ay],
-          [bus, lane],
-          [b.x + 246, lane],
-          [b.x + 246, by],
-          [b.x + 212, by],
-        ];
-      } else
-        points = [
-          [a.x, ay],
-          [bus, ay],
-          [bus, by],
-          [b.x + 212, by],
-        ];
+      const approach = start(b) - (vertical ? top + 60 : 34);
+      const lane = b.row > a.row + 1 ? drop(a, b, bus, approach) : to;
+      points = [[from, end(a)]];
+      if (lane !== from) points.push([from, bus], [lane, bus]);
+      if (lane !== to) points.push([lane, approach], [to, approach]);
+      points.push([to, start(b)]);
     }
-    routes.set(b.id, points);
+    routes.set(b.id, points.map(project));
   }
   return { cards, clusters, routes };
+}
+
+// Each React Flow edge keeps its full path and identity. Paint the common
+// prefix once, giving the highlighted relationship ownership on every frame.
+export function sharedPrefixes(routes: Map<string, Point[]>, highlighted: Set<string>) {
+  const lengths = new Map<string, number>();
+  const skips = new Map<string, number>();
+  for (const active of [true, false]) {
+    for (const [id, path] of routes) {
+      if (highlighted.has(id) !== active) continue;
+      let skip = 0,
+        sharing = true;
+      for (let i = 1; i < path.length; i++) {
+        const [x, y] = path[i - 1],
+          dx = path[i][0] - x,
+          dy = path[i][1] - y;
+        const key = [x, y, Math.sign(dx), Math.sign(dy)].join(',');
+        const length = Math.abs(dx) + Math.abs(dy);
+        const painted = lengths.get(key) ?? 0;
+        if (sharing) skip += Math.min(painted, length);
+        if (painted < length) {
+          sharing = false;
+          lengths.set(key, length);
+        }
+      }
+      if (skip) skips.set(id, skip);
+    }
+  }
+  return skips;
 }
