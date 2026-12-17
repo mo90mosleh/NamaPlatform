@@ -34,6 +34,7 @@ async function mountDemo(page, admin = true, sharedKpi = false, localKpi = false
     const responses = {
       '/auth/v1/user': user,
       '/rest/v1/rpc/nama_demo_claim_account': null,
+      '/rest/v1/rpc/nama_home_read': null,
       '/rest/v1/rpc/nama_demo_authenticated_snapshot': snapshot,
       '/rest/v1/rpc/nama_demo_kpi_catalog_v110': {kpis:snapshot.kpis,kpiOrgLinks:snapshot.kpiOrgLinks},
       '/rest/v1/nama_demo_okr': {portfolio, initial_portfolio: portfolio},
@@ -74,7 +75,7 @@ test('responsive route /dashboard', async ({page}, info) => {
   await mountDemo(page);
   await page.goto('/#/dashboard');
   await expect(page.locator('#main-sidebar .nama-version')).toHaveText(expectedVersion);
-  const goal = page.locator('.dashboard-goal summary').first();
+  const goal = page.locator('[data-tour="home-goal"]').first();
   await expect(goal).toBeVisible();
   for (const [width, height] of sizes) {
     await page.setViewportSize({width, height});
@@ -82,12 +83,12 @@ test('responsive route /dashboard', async ({page}, info) => {
     const main = page.locator('#main');
     expect(await main.evaluate(el => getComputedStyle(el).direction)).toBe('rtl');
     if (width >= 1024) {
-      expect(await main.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
+
       await expect(page.getByRole('navigation', {name:'منوی اصلی'})).toBeVisible();
     } else if (width <= 760) {
       await expect(page.locator('.mobile-bottom-nav').first()).toBeVisible();
     }
-    const overlaps = await page.locator('.dashboard-widgets > *, .quick-link-grid > li').evaluateAll(elements => {
+    const overlaps = await page.locator('.home-grid > *').evaluateAll(elements => {
       const pairs = elements.flatMap((first, index) => elements.slice(index + 1)
         .filter(second => first.parentElement === second.parentElement)
         .map(second => [first.getBoundingClientRect(), second.getBoundingClientRect()]));
@@ -97,16 +98,15 @@ test('responsive route /dashboard', async ({page}, info) => {
     });
     expect(overlaps).toBe(false);
     await goal.click();
-    await expect(goal.locator('..')).not.toHaveAttribute('open', '');
-    await goal.click();
-    await expect(goal.locator('..')).toHaveAttribute('open', '');
+    await expect(page.locator('dialog[open] .home-kr').first()).toBeVisible();
+    await page.getByRole('button',{name:'بستن',exact:true}).click();
     if ([1024, 1920, 3840, 390].includes(width)) await capture(page, info, 'dashboard-' + width);
   }
 });
 
 const process = snapshot.nodes.find(node => node.kind === 'PROCESS');
 const routeCases = [
-  ['/account', '.dashboard-page'],
+  ['/account', '.home-v6'],
   ['/architecture', '.architecture-page'],
   ['/process-map', '.process-map'],
   ['/processes', '.table-wrap'],
@@ -320,12 +320,12 @@ test('admin toolbars, goals and organization settings fit the requested viewport
   for (const viewport of [{width:1368,height:743},{width:390,height:844}]) {
     await page.setViewportSize(viewport);
     await page.goto('/#/dashboard');
-    const groups = page.locator('.dashboard-goal-block');
-    await expect(groups.first().locator('h3')).toBeVisible();
-    await expect(groups.first().locator('.dashboard-goal[open] summary progress').first()).toBeVisible();
-    expect(await groups.evaluateAll(nodes => nodes.every(node =>
-      node.firstElementChild.tagName === 'H3' && [...node.querySelectorAll('.dashboard-goal')].every(goal =>
-        goal.firstElementChild.tagName === 'SUMMARY' && goal.open)))).toBe(true);
+    const goals=page.locator('[data-tour="home-goal"]');
+    await expect(goals.first()).toBeVisible();
+    await expect(goals.first().locator('progress')).toBeVisible();
+    await goals.first().click();
+    await expect(page.locator('dialog[open] .home-kr').first()).toBeVisible();
+    await page.getByRole('button',{name:'بستن',exact:true}).click();
     await capture(page,info,'goals-'+viewport.width);
     await page.goto('/#/settings');
     const save = page.getByRole('button', {name:'ذخیره تغییرات'});

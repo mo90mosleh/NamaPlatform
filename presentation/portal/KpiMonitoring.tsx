@@ -130,7 +130,7 @@ export function latestKpiValue(data:Data,id:string) {
   return latestKpiMeasurement(data,id);
 }
 
-function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurement[]; targets:number[]}) {
+export function Chart({kpi, card, rows, targets}: {kpi: KPI; card: Card; rows: Measurement[]; targets:number[]}) {
   const points = latestPerPeriod(rows, kpi.frequency);
   if (!points.length) return <p className="empty-inline">در این بازه مقداری ثبت نشده است.</p>;
   const {kind, labels = true} = card;

@@ -18,7 +18,7 @@ import {recommend, series, today, type Assignment, type Definition, type Measure
 import './commercial-kpi-dashboard/dashboard.css';
 
 type Snapshot = Awaited<ReturnType<ReturnType<typeof kpiProvider>["dashboard"]>>;
-function scopeOf(data:Data, snapshot:Snapshot|null) {
+export function scopeOf(data:Data, snapshot:Snapshot|null) {
   const availableKpis=data.kpis.filter(k=>!k.archived_at);
   const defs:Definition[] = availableKpis.map(k=>({id:k.id,name:k.name,unit:k.unit??'',frequency:k.frequency??'',
     direction:k.preferred_direction==='LOWER'?'lower':k.preferred_direction==='HIGHER'?'higher':'unknown'}));
