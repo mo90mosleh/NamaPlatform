@@ -1,0 +1,138 @@
+.chart-management .tabs {
+  flex-wrap: wrap;
+}
+.chart-levels {
+  border: 0;
+  min-inline-size: 0;
+  padding: 0;
+  max-inline-size: 46rem;
+  margin: auto;
+}
+.chart-levels p,
+.chart-levels small {
+  font-size: 0.82rem;
+  color: #596e68;
+}
+.level-row,
+.level-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-block: 8px;
+  border-block-end: 1px solid #e6eaec;
+}
+.level-row {
+  cursor: grab;
+  font-size: 0.8rem;
+}
+.level-row input {
+  min-width: 5rem;
+  flex: 1;
+}
+.level-row button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: #eff3f3;
+  color: #23483f;
+}
+.level-row button:disabled {
+  opacity: 0.35;
+}
+.chart-levels h4 {
+  margin: 12px 0 0;
+  background: #eff3f3;
+  padding: 6px;
+  border-radius: 6px;
+}
+.chart-levels label {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 42%);
+  gap: 3px;
+  padding-block: 6px;
+}
+.chart-levels select {
+  grid-area: 1/2/3/3;
+  width: 100%;
+  min-width: 0;
+}
+.level-actions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  z-index: 1;
+}
+.level-actions p {
+  width: 100%;
+  color: #a63a2b;
+  margin: 0;
+}
+
+.position-cluster {
+  position: absolute;
+  background: rgb(105 112 122/0.045);
+  border: 1px solid #cbd1d3;
+  border-radius: 16px;
+  pointer-events: none;
+  direction: rtl;
+}
+.position-cluster button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: absolute;
+  inset: 4px 7px auto;
+  width: calc(100% - 14px);
+  height: 39px;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid #cbd1d3;
+  color: #465564;
+  pointer-events: auto;
+  font: inherit;
+  opacity: 1;
+}
+.position-cluster button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.position-cluster button:enabled:hover {
+  border-color: #89959c;
+  box-shadow: 0 2px 6px #203c3430;
+}
+.position-cluster svg {
+  background: #e8ebee;
+  color: #293841;
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+.position-cluster small {
+  background: #edf0f2;
+  border-radius: 12px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.position-cluster span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 16rem;
+}
+
+.chart-levels input,
+.chart-levels select {
+  border: 1px solid #d3dddb;
+  color: inherit;
+  font: inherit;
+  border-radius: 7px;
+  padding: 7px;
+  background: white;
+}

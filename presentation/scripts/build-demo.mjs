@@ -1,3 +1,4 @@
+import {basename} from 'node:path';
 import{build}from'esbuild';import{createHash}from'node:crypto';import{readFile,writeFile,mkdir,cp,rm}from'node:fs/promises';
 const result=await build({entryPoints:['portal/main.tsx'],bundle:true,minify:true,write:false,outfile:'portal.js',format:'iife',platform:'browser',target:'es2022',jsx:'automatic',loader:{'.woff2':'dataurl','.png':'dataurl','.jpg':'dataurl','.webp':'dataurl'},define:{'process.env.NODE_ENV':'"production"'}});
 const js=result.outputFiles.find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script');const css=result.outputFiles.find(f=>f.path.endsWith('.css')).text;
@@ -12,7 +13,7 @@ const publicBuild=await build({
    if(/[/\\]slide-(org|process|kpi|okr)\.jpg$/.test(path)){
     return {loader:'js',contents:'export default '+JSON.stringify('data:image/jpeg;base64,'+bytes.toString('base64'))+';'};
    }
-   const name=path.split('/').pop().replace(/\.(png|jpg)$/,'')+'-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.'+path.split('.').pop();
+   const name=basename(path).replace(/\.(png|jpg)$/,'')+'-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.'+path.split('.').pop();
    await mkdir('pages/assets/media',{recursive:true});
    await writeFile('pages/assets/media/'+name,bytes);
    // Image src resolves against the document, unlike an ESM import.
@@ -48,7 +49,7 @@ const moduleHints=[...initialModules].filter(path=>publicBuild.metafile.outputs[
 const snapshot=false;
 const demoConfig=JSON.parse(await readFile('pages-config.json','utf8'));
 function html(mode){
- const cfg=mode==='public'?{...demoConfig,mode,adminUrl:'',feedbackEnabled:true,demoManagement:true,...(process.env.NAMA_PUBLIC_STAGING==='1' ? {demoKpiV110:true,demoKpiShared:process.env.NAMA_DEMO_SHARED_KPI==='1'} : {})}:{mode,adminUrl:'/login'};
+ const cfg=mode==='public'?{...demoConfig,mode,adminUrl:'',feedbackEnabled:true,demoManagement:true,...(process.env.NAMA_DEMO_SHARED_CHART==='1'?{demoChartShared:true}:{}),...(process.env.NAMA_PUBLIC_STAGING==='1' ? {demoKpiV110:true,demoKpiShared:process.env.NAMA_DEMO_SHARED_KPI==='1'} : {})}:{mode,adminUrl:'/login'};
  const styles=mode==='public'?moduleHints+(snapshot?'<link rel="preload" href="./nama-demo.json" as="fetch" type="application/json" crossorigin>':'')+'<link rel="stylesheet" href="'+publicCssHref+'">':'<style>'+css+'</style>';
  const scripts=mode==='public'?'<script type="module" src="'+publicJsHref+'"></script>':'<script>'+js+'</script>';
  return '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#bd2739"><title>نما | مدیریت سازمان و عملکرد</title>'+styles+'</head><body><div id="app"></div><script>window.__ORGDEMO_HASH_ROUTING__='+(mode==='public')+';window.__PORTAL_CONFIG__='+JSON.stringify(cfg)+';</script>'+scripts+'</body></html>';

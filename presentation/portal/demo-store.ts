@@ -55,6 +55,7 @@ export function updateDemoData(data: Data, path: string, method: string, value?:
   if (!demoAdminActive()) throw Error('ابتدا فضای مدیریت دمو را باز کنید.');
   const [kind, id] = path.split('/');
   const {organization, units, positions, persons, assignments, profiles, trainingVideos} = data;
+  let savedId = id;
   const currentData = {organization, units, positions, persons, assignments, profiles, trainingVideos};
   const edits = readEdits();
   if (kind === 'organization' && method === 'PATCH') {
@@ -102,11 +103,11 @@ export function updateDemoData(data: Data, path: string, method: string, value?:
         throw Error('این شخص قبلاً به این سمت تخصیص داده شده است.');
       }
       next = current ? rows.map(row => row.id === id ? {...row, ...clean} : row)
-        : [...rows, {...(kind === 'org-units' ? {sort_order: Math.max(0, ...units.map(u => u.sort_order)) + 1} : {}), ...clean, id: crypto.randomUUID()}];
+        : [...rows, {...(kind === 'org-units' ? {sort_order: Math.max(0, ...units.map(u => u.sort_order)) + 1} : {}), ...clean, id: (savedId=crypto.randomUUID())}];
     } else throw Error('رکورد پیدا نشد یا عملیات معتبر نیست.');
     Object.assign(edits, {[table.key]: next});
   }
   try { localStorage.setItem(editsKey, JSON.stringify(edits)); }
   catch { throw Error('ذخیرهٔ تغییرات در مرورگر ممکن نیست. فضای ذخیره‌سازی یا تنظیمات مرورگر را بررسی کنید.'); }
-  return {ok: true};
+  return {ok: true,savedId};
 }

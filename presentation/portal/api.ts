@@ -1,3 +1,4 @@
+import {readLevels} from './chart-level-store';
 import {applyDemoKpiV110,demoKpiShared,readDemoKpiCatalogV110} from './demo-kpi-v110';
 import {accountRequest} from './account-lifecycle';
 import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
@@ -31,7 +32,12 @@ async function loadDemo(data: Data) {
  const objectives = cycle && shared ? okr.portfolio.objectives.filter(g=>g.cycleId===cycle.id) : [];
  const overview = shared ? {...okr.portfolio, cycles:cycle?[cycle]:[], objectives,
   keyResults:okr.portfolio.keyResults.filter(k=>objectives.some(g=>g.id===k.objectiveId)), wholeOrg:true, unitIds:[]} : undefined;
- return applyDemoKpiV110({...scoped, ...(demoKpiShared()?await readDemoKpiCatalogV110():{}), okr, myGoals:myGoals ?? overview});
+ // Browser-only example assignments are never valid shared KPI subjects.
+ const [chartLevels,catalog]=await Promise.all([readLevels(scoped,data),demoKpiShared()?readDemoKpiCatalogV110():undefined]);
+ const publishedKpiSeats=catalog&&scoped.user.role==='ADMIN'?new Map(data.positions.map(p=>[p.id,
+   data.assignments.filter(a=>a.position_id===p.id&&data.persons.some(person=>person.id===a.person_id)).map(a=>a.person_id)
+ ])):undefined;
+ return applyDemoKpiV110({...scoped,chartLevels,publishedKpiSeats,...catalog,okr,myGoals:myGoals??overview});
 }
 
 export async function loadSignedInDemo(): Promise<Data | null> {

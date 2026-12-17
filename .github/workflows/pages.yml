@@ -87,9 +87,11 @@ jobs:
         env:
           NAMA_PUBLIC_STAGING: '1'
           NAMA_DEMO_SHARED_KPI: '1'
+          NAMA_DEMO_SHARED_CHART: '1'
         run: |
           npm run build
           grep -q '"demoKpiShared":true' pages/index.html
+          grep -q '"demoChartShared":true' pages/index.html
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
