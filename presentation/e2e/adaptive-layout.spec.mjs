@@ -11,13 +11,13 @@ const sizes = [
   [1536, 960], [820, 1180], [390, 844], [320, 568],
 ];
 
-async function mountDemo(page, admin = true, sharedKpi = false) {
-  if (sharedKpi) {
+async function mountDemo(page, admin = true, sharedKpi = false, localKpi = false) {
+  if (sharedKpi || localKpi) {
     await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route => {
       const response = await route.fetch();
       const html = await response.text();
       await route.fulfill({response,body:html.replace('"demoManagement":true',
-        '"demoManagement":true,"demoKpiV110":true,"demoKpiShared":true')});
+        '"demoManagement":true,"demoKpiV110":true,"demoKpiShared":'+String(sharedKpi))});
     });
   }
   // Exercise the real demo UI with repository data. Keep requests local to the test.
@@ -978,4 +978,242 @@ test('shared KPI list starts just under its filters on desktop and mobile', asyn
   await page.getByRole('button',{name:'داشبورد شاخص‌ها',exact:true}).click();
   await expect(page.locator('.commercial-kpi-dashboard')).toBeVisible();
   await expect(page.getByText('مقادیر اولیه نمونه‌اند.',{exact:false})).toHaveCount(0);
+});
+
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
+const reviewSizes = [
+  [1366, 768],
+  [1920, 1080],
+  [1280, 720],
+  [1024, 768],
+  [390, 844],
+  [360, 800],
+];
+async function reviewScreen(page, info, name) {
+  for (const [width, height] of reviewSizes) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await expectNoHorizontalOverflow(page);
+    await page.screenshot({ path: info.outputPath(name + width + '.png'), animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+}
+test('position groups, level editing and persistence', async ({ page }, info) => {
+  test.setTimeout(120000);
+  await mountDemo(page);
+  await page.goto('/#/organization/chart');
+  const group = page.locator('.position-cluster button:enabled').first();
+  await expect(group).toBeVisible();
+  const cards = page.locator('.org-position-node');
+  const count = await cards.count();
+  await group.click();
+  await expect.poll(() => cards.count()).toBeLessThan(count);
+  await page.locator('.position-cluster button[aria-expanded=false]').click();
+  await expect(cards).toHaveCount(count);
+  await page.getByRole('button', { name: 'ویرایش چارت', exact: true }).click();
+  await page.getByText('سطوح سازمانی', { exact: true }).click();
+  const levels = page.locator('.chart-levels');
+  for (const title of ['ریشه', 'کارشناسی', 'مدیریت']) {
+    await levels.getByText('افزودن سطح').click();
+    await levels.locator('input').last().fill(title);
+  }
+  await levels.getByLabel('بالا بردن مدیریت').click();
+  await expect(levels.locator('input').nth(1)).toHaveValue('مدیریت');
+  await levels.locator('select').first().selectOption({ label: 'ریشه' });
+  await expect(levels.getByLabel('حذف ریشه')).toBeDisabled();
+  await levels.getByText('ذخیره و اعمال در چارت').click();
+  await expect(levels.getByText('ذخیره و اعمال در چارت')).toBeDisabled();
+  await expect
+    .poll(() =>
+      page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('nama-chart-levels:'))),
+    )
+    .toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'ویرایش چارت', exact: true }).click();
+  await page.getByText('سطوح سازمانی', { exact: true }).click();
+  await expect(levels.locator('input').nth(1)).toHaveValue('مدیریت');
+  await reviewScreen(page, info, 'levels');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'نمایش کل چارت', exact: true }).click();
+  await reviewScreen(page, info, 'chart');
+  await page.getByRole('radio', { name: 'افقی', exact: true }).click();
+  await reviewScreen(page, info, 'horizontal');
+  const search = page.getByLabel('یافتن واحد، سمت یا شخص در چارت');
+  await search.fill(snapshot.positions[0].title);
+  await page.locator('.chart-search-results button').first().click();
+  await expect(page.locator('.chart-insight-popover')).toBeVisible();
+});
+
+test('XLSX download, validation, revision and reload', async ({ page }, info) => {
+  test.setTimeout(150000);
+  await mountDemo(page, true, false, true);
+  await page.route('**/rpc/nama_demo_authenticated_snapshot', (route) =>
+    route.fulfill({
+      json: {
+        ...snapshot,
+        kpis: snapshot.kpis.map((k, i) => ({ ...k, frequency: i % 2 ? 'ماهانه' : 'هفتگی' })),
+      },
+    }),
+  );
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const wizard = page.locator('.kpi-import');
+  const open = async () => {
+    await button('ثبت مقادیر').click();
+    await expect(page.locator('.commercial-kpi-entry-v3 form')).toBeVisible();
+    await button('ورود گروهی از اکسل').click();
+  };
+  await page.goto('/#/kpis?tab=profiles');
+  await open();
+  for (const f of ['هفتگی', 'ماهانه']) {
+    await button(f).click();
+    await wizard.locator('.item input').first().check();
+    await button('پاک کردن فیلترها').click();
+  }
+  await expect(wizard.locator('.marked')).toHaveCount(2);
+  await reviewScreen(page, info, 'step1');
+  await button('انتخاب بازه').click();
+  await button('این هفته').click();
+  await expect(wizard.locator('.line')).toHaveCount(2);
+  await reviewScreen(page, info, 'step2');
+  const download = page.waitForEvent('download');
+  await button('دانلود قالب').click();
+  const book = unzipSync(readFileSync(await (await download).path()));
+  const sheet = 'xl/worksheets/sheet1.xml';
+  const xml = strFromU8(book[sheet]);
+  expect(xml).toContain('rightToLeft="1"');
+  expect(xml).toContain('frozen');
+  expect(strFromU8(book['xl/styles.xml'])).toContain('FFF0BE');
+  const fill = (bad = false) => {
+    const rows = xml.replace(/<row\b[^>]*>[\s\S]*?<\/row>/g, (row) => {
+      const i = Number(row.match(/r="(\d+)"/)?.[1]);
+      if (i === 1) return row;
+      return row
+        .replace(/<c r="F\d+"[^>]*(?:\/>|>[\s\S]*?<\/c>)/, '')
+        .replace(
+          '</row>',
+          '<c r="F' +
+            i +
+            '" t="inlineStr"><is><t>' +
+            (i === 2 ? '۱۲٫۵' : bad ? 'abc' : '0') +
+            '</t></is></c></row>',
+        );
+    });
+    return {
+      name: 'values.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(zipSync({ ...book, [sheet]: strToU8(rows) })),
+    };
+  };
+  await wizard.locator('footer .primary').click();
+  await reviewScreen(page, info, 'step3');
+  const input = wizard.locator('input[type=file]');
+  for (const invalid of [
+    Buffer.from('bad'),
+    Buffer.alloc(2000001),
+    Buffer.from(zipSync({ ...book, [sheet]: strToU8(xml.replace('</c>', '<f>1</f></c>')) })),
+  ]) {
+    await input.setInputFiles({
+      name: 'invalid.xlsx',
+      mimeType: 'application/octet-stream',
+      buffer: invalid,
+    });
+    await expect(wizard.getByRole('alert')).toBeVisible();
+    await expect(wizard).toHaveAttribute('aria-busy', 'false');
+  }
+  await input.setInputFiles(fill(true));
+  await expect(wizard.getByRole('alert')).toContainText('اصلاح');
+  const report = page.waitForEvent('download');
+  await button('گزارش خطاها').click();
+  expect(unzipSync(readFileSync(await (await report).path()))[sheet]).toBeTruthy();
+  await button('بارگذاری مجدد').click();
+  await input.setInputFiles(fill());
+  await expect(wizard.locator('.line').first()).toContainText('۱۲٫۵');
+  await reviewScreen(page, info, 'step4');
+  await button('بازگشت').click();
+  await button('بررسی فایل').click();
+  await button('تأیید ثبت گروهی').click();
+  await expect(wizard.locator('.done')).toBeVisible();
+  await page.reload();
+  await open();
+  await wizard.locator('.tools input').first().check();
+  await button('انتخاب بازه').click();
+  await button('این هفته').click();
+  await wizard.locator('footer .primary').click();
+  await input.setInputFiles(fill());
+  await expect(wizard).toContainText('قبلی');
+  await expect(button('تأیید ثبت گروهی')).toBeDisabled();
+  await wizard.locator('input[type=checkbox]').check();
+  await button('تأیید ثبت گروهی').click();
+  await expect(wizard.locator('.done')).toBeVisible();
+});
+
+for (const [width, question, title] of [
+  [1366, 'چجوری اکسل شاخص‌هامو وارد کنم؟', 'انتخاب شاخص'],
+  [390, 'چطور سطح سازمانی تعریف کنم؟', 'سطوح سازمانی'],
+  [360, 'تغییر گذرواژه', 'حساب من'],
+]) {
+  test('Namayar focused task ' + width, async ({ page }, info) => {
+    await mountDemo(page, true, false, true);
+    await page.route('**/rpc/nama_demo_session_access', (route) =>
+      route.fulfill({ json: { active: true, admin: true } }),
+    );
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/#/dashboard');
+    await page.getByRole('button', { name: 'باز کردن نمایار', exact: true }).click();
+    const panel = page.locator('.namayar-panel');
+    await panel.locator('textarea').fill(question);
+    await panel.getByRole('button', { name: 'ارسال سؤال' }).click();
+    await expect(panel).toContainText(title);
+    await panel.getByText('شروع راهنمای تصویری', { exact: true }).click();
+    const tour = page.locator('[data-tour-dialog]');
+    await expect(tour.locator('h2')).toHaveText(title, { timeout: 10000 });
+    await expect(tour.locator('.tour-spotlight')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('tour' + width + '.png') });
+    await tour.getByText('بعدی', { exact: true }).click();
+    await tour.getByText('قبلی', { exact: true }).click();
+    await expect(tour.locator('h2')).toHaveText(title);
+    await page.keyboard.press('Escape');
+    await expect(tour).toHaveCount(0);
+    await expect(page.locator(width === 390 ? '.chart-levels' : width === 360 ? '.mobile-menu-button' : '.kpi-import')).toBeVisible();
+  });
+}
+test('Namayar viewer cannot launch management or Excel and falls back on outage', async ({ page }) => {
+  await mountDemo(page, false, false, true);
+  await page.route('**/rpc/nama_demo_session_access', (route) =>
+    route.fulfill({ json: { active: true, admin: false } }),
+  );
+  await page.goto('/#/dashboard');
+  await page.getByRole('button', { name: 'باز کردن نمایار', exact: true }).click();
+  const panel = page.locator('.namayar-panel');
+  for (const [question, answer] of [
+    ['از کجا قالب اکسل بگیرم؟', 'تخصیص مجاز'],
+    ['چطور سطح سازمانی تعریف کنم؟', 'دسترسی فعلی'],
+    ['تفاوت اثربخشی و کارایی چیست؟', 'کارایی'],
+  ]) {
+    await panel.locator('textarea').fill(question);
+    await panel.getByRole('button', { name: 'ارسال سؤال' }).click();
+    await expect(panel.locator('.namayar-message.assistant').last()).toContainText(answer);
+    await expect(panel.locator('[role=log]')).toHaveAttribute('aria-busy', 'false');
+    await expect(panel.locator('.namayar-task-actions')).toHaveCount(0);
+  }
+});
+
+test('single entry and corrections still show the authoritative history', async ({ page }) => {
+  await mountDemo(page, true, false, true);
+  await page.goto('/#/kpis?tab=profiles');
+  await page.getByRole('button', { name: 'ثبت مقادیر', exact: true }).click();
+  const form = page.locator('.commercial-kpi-entry-v3 form');
+  await form.getByLabel('شاخص', { exact: true }).selectOption({ index: 1 });
+  await form.locator('summary').click();
+  await form.locator('.jalali-calendar-days button').first().click();
+  const value = form.locator('input[inputmode=decimal]');
+  await value.fill('۱۲٫۵');
+  await form.getByText('ثبت مقدار', { exact: true }).click();
+  await expect(form.getByText('ثبت اصلاح')).toBeVisible();
+  await value.fill('0');
+  await form.getByText('ثبت اصلاح').click();
+  const history = page.locator('.commercial-kpi-entry-v3 .kpi-chart-values').first();
+  await expect(history.locator('summary')).toContainText('· 0');
+  await history.locator('summary').click();
+  await expect(history.locator('li')).toContainText('12.5');
 });
