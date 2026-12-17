@@ -43,7 +43,7 @@ export function useCharts(data: Data) {
               .eq('section', 'kpi-cards')
               .maybeSingle();
             if (result.error) throw result.error;
-            model.cards = Array.isArray(result.data?.value) ? result.data.value : [];
+            model.cards = Array.isArray(result.data?.value) ? result.data.value : model.cards;
           }
           model.cards = model.cards.filter((c) => data.kpis.some((k) => k.id === c.kpiId));
           model.measurements = model.measurements.filter((r) => data.kpis.some((k) => k.id === r.kpiId));

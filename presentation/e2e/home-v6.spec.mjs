@@ -218,7 +218,7 @@ test('Home colleagues use the signed-in person and source chart selection opens 
   await btn(page, 'شخصی‌سازی').click();
   await btn(page, 'منوی نمودار منتخب').click();
   await btn(page, 'تنظیمات ویجت').click();
-  // A personal account with no charts gets a genuine unavailable state.
+  // No chart is selected implicitly, including when the source dashboard has defaults.
   await expect(page.getByLabel('نمودار داشبورد شاخص‌ها')).toHaveValue('');
   await expect(page.getByRole('dialog')).toContainText('انتخاب نشده');
   await btn(page, 'لغو').click();
