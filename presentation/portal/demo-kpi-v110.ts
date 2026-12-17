@@ -75,7 +75,9 @@ function allSubjects(data:Data,kpiId?:string):Subject[] {
         const people=data.assignments.filter(a=>a.position_id===pos&&data.persons.some(p=>p.id===a.person_id));
         // Scoped snapshots are already minimized; don't show another person's
         // position record by simply changing a browser filter.
-        const candidates=people.length?people.map(a=>a.person_id):[null];
+        if(data.publishedKpiSeats&&!data.publishedKpiSeats.has(pos))continue;
+        const assigned=data.publishedKpiSeats?.get(pos)??people.map(a=>a.person_id);
+        const candidates=assigned.length?assigned:[null];
         for(const actor of candidates) {
           if(person && data.user.role!=='ADMIN' && actor!==person) continue;
           const id=pos+':'+(actor??'')+':'+k.id;
@@ -156,12 +158,23 @@ export async function recordDemoV110(data:Data,row:RecordArgs,kind:'ACTUAL'|'TAR
   put(data,state);
   return rev;
 }
-export async function importDemoV110(data:Data,rows:{kpi_id:string;subject_id:string;date:string;value:number;note?:string}[]) {
+export async function importDemoV110(data:Data,rows:{kpi_id:string;subject_id:string;date:string;value:number;expected:number;frequency:string;note?:string}[]) {
   await authorize(data);
   if(!rows.length||rows.length>5000)throw Error('تعداد ردیف‌های فایل معتبر نیست.');
-  if(demoKpiShared()) return sharedRpc<number>('nama_demo_kpi_import_v110',{p_rows:rows});
+  if(demoKpiShared()) {
+    const count=await sharedRpc<number>('nama_demo_import_actuals',{p_org:data.organization.id,p_rows:rows});
+    if(count!==rows.length)throw Error('پاسخ ثبت کامل دریافت نشد. سوابق را دوباره بررسی کنید.');
+    return count;
+  }
+  const seen=new Set<string>();
+  for(const row of rows){
+    const id=JSON.stringify([row.subject_id,row.date]);
+    if(seen.has(id)||data.kpis.find(k=>k.id===row.kpi_id)?.frequency!==row.frequency||measurementPeriodBounds(row.date,row.frequency).start!==row.date)
+      throw Error('ردیف تکراری یا دورهٔ نامعتبر است.');
+    seen.add(id);
+  }
   const state=get(data);
-  for(const row of rows)writePeriod(data,state,{p_kpi:row.kpi_id,p_subject:row.subject_id,p_date:row.date,p_value:row.value,p_expected:0,p_note:row.note},'ACTUAL');
+  for(const row of rows)writePeriod(data,state,{p_kpi:row.kpi_id,p_subject:row.subject_id,p_date:row.date,p_value:row.value,p_expected:row.expected,p_note:"ورود گروهی از اکسل"},'ACTUAL');
   // One write; exceptions above don't save a partial file.
   put(data,state);
   return rows.length;
