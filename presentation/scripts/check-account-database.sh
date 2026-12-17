@@ -14,7 +14,9 @@ cat tests/account-lifecycle-bootstrap.sql \
   tests/account-lifecycle.sql \
   tests/demo-shared-kpi-fixture.sql \
   supabase/migrations/20261214223400_nama_demo_shared_kpi_v110.sql \
+  supabase/migrations/20261216211421_chart_levels_and_kpi_import.sql \
   tests/demo-shared-kpi-write.sql \
   tests/demo-shared-kpi-profile.sql \
-  tests/demo-shared-kpi-read.sql |
+  tests/demo-shared-kpi-read.sql \
+  tests/chart-levels-import.sql |
   docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres -d "$database"
