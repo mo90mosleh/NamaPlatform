@@ -9,6 +9,7 @@ import type {KpiTarget} from './kpi-targets';
 import {errorMessage, go} from './ui';
 import type {Data} from './types';
 import type {CommercialKpiWidgetV4} from './demo-kpi-contract';
+import {widgetSize,pixels} from './commercial-kpi-dashboard/widget-size';
 import {Configure} from './commercial-kpi-dashboard/Configure';
 import {Chart} from './commercial-kpi-dashboard/Chart';
 import {ChartOverflow} from './commercial-kpi-dashboard/ChartOverflow';
@@ -170,7 +171,8 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
           const a=state.allowed.find(x=>x.key===w.a), definition=state.defs.find(x=>x.id===a?.kpi);
           if(!a||!definition)return null;
           return <section key={w.id} className={'panel kpi-monitor-card'+(w.family==='card'?' review-metric-card':'')+(!activeMax?' review-resizable-card':'')}
-            data-family={w.family} data-width={!activeMax?w.width:undefined} data-height={!activeMax?w.height:undefined}>
+            data-family={w.family} data-width={!activeMax?widgetSize(w).width:undefined} data-height={!activeMax?widgetSize(w).height:undefined}
+            style={activeMax?undefined:{height:pixels[widgetSize(w).height]}}>
             <header><KpiDrag id={w.id} disabled={!!activeMax||state.busy||widgets.length<2}
               order={widgets.map(item=>item.id).join('|')}
               drop={target=>{
@@ -189,7 +191,7 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
               </div>
             </header>
             {!errorDates&&<Chart w={w} defs={state.defs} rows={state.rows} okr={okr} maximized={!!activeMax} from={from||undefined} to={to||undefined}/>}
-            {!activeMax&&<ResizeHandle widget={w} update={patch=>resize(w,patch)}/>}
+            {!activeMax&&!state.busy&&<ResizeHandle widget={w} update={patch=>resize(w,patch)}/>}
           </section>;
         })}
       </div>

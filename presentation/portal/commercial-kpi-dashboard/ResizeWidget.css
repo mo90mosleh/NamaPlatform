@@ -6,28 +6,7 @@
 }
 [dir=rtl] .review-resizable-card .review-resize-grip { cursor:nesw-resize; }
 .review-resizable-card:hover .review-resize-grip,.review-resize-grip:focus-visible { opacity:1; }
-@media (hover:none) { .review-resizable-card .review-resize-grip { display:none; } }
+@media (hover:none) { .review-resizable-card .review-resize-grip { opacity:1; } }
 .review-resize-options { display:grid; gap:4px; padding:4px; width:144px; }
 .review-resize-options label { display:grid; gap:2px; font-size:.75rem; }
 .review-resize-options select { min-width:0; width:100%; min-height:32px; }
-.kpi-review .kpi-workspace .review-grid.review-grid-resized { grid-auto-rows:max-content; align-content:start; }
-.kpi-review .review-grid-resized .review-resizable-card { align-self:start; }
-.kpi-review .review-grid-resized .review-resizable-card[data-height=compact] { min-height:125px; }
-.kpi-review .review-grid-resized .review-resizable-card[data-height=normal] { min-height:215px; }
-.kpi-review .review-grid-resized .review-resizable-card[data-height=tall] { min-height:320px; }
-.review-grid-resized [data-height=compact] :is(.kpi-plot,.kp-figure svg) { height:100px; min-height:75px; max-height:100px; }
-.review-grid-resized [data-height=tall] :is(.kpi-plot,.kp-figure svg) { height:235px; max-height:235px; }
-@media (min-width:761px) {
-  .kpi-review .kpi-workspace .review-grid-resized .kpi-monitor-card[data-width=wide] { grid-column:1/-1; }
-}
-@container (min-width:850px) {
-  .kpi-review .kpi-workspace .review-grid.review-grid-resized { grid-template-columns:repeat(4,minmax(0,1fr)); }
-  .kpi-review .kpi-workspace .review-grid-resized .kpi-monitor-card:not(.review-metric-card),
-  .kpi-review .kpi-workspace .review-grid-resized .kpi-monitor-card[data-width=normal] { grid-column:span 2; }
-  .kpi-review .kpi-workspace .review-grid-resized .kpi-monitor-card[data-width=small] { grid-column:span 1; }
-  .kpi-review .kpi-workspace .review-grid-resized .kpi-monitor-card[data-width=wide] { grid-column:1/-1; }
-}
-@media (max-width:760px) {
-  .kpi-review .kpi-workspace .review-grid.review-grid-resized { grid-template-columns:minmax(0,1fr); }
-}
-.kpi-review .review-resizable-card:has(.review-actions) { overflow:visible; z-index:2; }
