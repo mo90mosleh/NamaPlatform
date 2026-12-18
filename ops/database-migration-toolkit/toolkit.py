@@ -113,7 +113,7 @@ class Client:
             if self.ca:
                 self.env["PGSSLROOTCERT"] = str(self.ca)
             return [tool] + args
-        cmd = ["docker", "run", "--rm", "-i", "--mount",
+        cmd = ["docker", "run", "--pull=never", "--rm", "-i", "--mount",
                "type=bind,src="+str(self.secret)+",dst=/run/nama-secret,readonly"]
         for key,value in self.values.items():
             cmd += ["--env", key+"="+value]
@@ -229,18 +229,27 @@ def verify(root):
         raise Failure("Original database/roles backup is incomplete.")
     return manifest
 
-def validate_endpoint(project, transport, host, port, user, verified=False):
+def backup_role_name(project, name):
+    return bool(re.fullmatch(r"nama_backup_" + project + r"_[0-9a-f]{12}", name))
+
+def validate_endpoint(project, transport, host, port, user, verified=False, temporary=False):
     ref = PROJECTS[project]
+    role = user if transport == "direct" else user.removesuffix("." + ref)
+    if temporary:
+        if not backup_role_name(project, role):
+            raise Failure("Unrecognized temporary backup role for the selected project.")
+    elif role != "postgres":
+        raise Failure("Use postgres or an explicit temporary backup role.")
     if transport=="direct":
-        if host != "db."+ref+".supabase.co" or port!=5432 or user!="postgres":
+        if host != "db."+ref+".supabase.co" or port!=5432 or user!=role:
             raise Failure("Direct endpoint must match the selected project's official PostgreSQL endpoint.")
     elif transport=="session":
-        if not verified or not host.endswith(".pooler.supabase.com") or port!=5432 or user!="postgres."+ref:
+        if not verified or not host.endswith(".pooler.supabase.com") or port!=5432 or user!=role+"."+ref:
             raise Failure("Use the exact Session Pooler host from Connect, port 5432, project-qualified user and explicit verification.")
     else:
         raise Failure("Only direct or verified Session Pooler is supported.")
 
-def capture(client, root, project, transport, attachments=None):
+def capture(client, root, project, transport, attachments=None, temporary_role=None):
     """Library entry point also used against isolated synthetic fixtures."""
     private_dir(root)
     manifest = {"format":1,"project":project,"project_ref":PROJECTS.get(project),"started_at":stamp(),
@@ -254,6 +263,23 @@ def capture(client, root, project, transport, attachments=None):
         if int(source["server_version_num"])>=180000:
             raise Failure("Source server is newer than PG17. Use a matching approved backup client.")
         manifest["server"] = source
+        if temporary_role:
+            if source["user"] != temporary_role:
+                raise Failure("Connected identity differs from expected temporary role.")
+            role = json.loads(client.sql("""SELECT json_build_object(
+                'read_all',pg_has_role(current_user,'pg_read_all_data','USAGE'),
+                'bypass',rolbypassrls,'superuser',rolsuper,'create_role',rolcreaterole,
+                'create_db',rolcreatedb,'replication',rolreplication,
+                'expires',rolvaliduntil > now() AND rolvaliduntil <= now()+interval '60 minutes',
+                'read_only',current_setting('default_transaction_read_only')='on')
+                FROM pg_roles WHERE rolname=current_user"""))
+            if not (role["read_all"] and role["bypass"] and role["expires"] and role["read_only"]
+                    and not any(role[k] for k in ("superuser","create_role","create_db","replication"))):
+                raise Failure("Temporary role privileges or expiry do not match backup policy.")
+            manifest["temporary_role"] = temporary_role
+            manifest["role_password_hashes_included"] = False
+        else:
+            manifest["role_password_hashes_included"] = True
         manifest["data_snapshot"]="one exported repeatable-read snapshot shared by pg_dump and row reconciliation"
         manifest["phase"]="archive-and-inventory"
         with client.snapshot() as snap:
@@ -267,7 +293,7 @@ def capture(client, root, project, transport, attachments=None):
                 raise Failure("Nonempty extension-owned tables require a reviewed extension-specific export. Original capture is incomplete.")
         manifest["phase"]="global-roles"
         with (root/"roles.sql").open("xb") as out:
-            client.run("pg_dumpall",["--roles-only","--no-password"],output=out)
+            client.run("pg_dumpall",["--roles-only","--no-password"] + (["--no-role-passwords"] if temporary_role else []),output=out)
         manifest["phase"]="schema-and-toc"
         with (root/"schema.sql").open("xb") as out:
             client.run("pg_restore",["--schema-only","--file=-"],data=root/"database.dump",output=out)
@@ -283,7 +309,9 @@ def capture(client, root, project, transport, attachments=None):
         manifest["environment_complete"]=False
         manifest["remaining"]=["Verify Auth/Edge configuration, external encryption keys, external links and browser-only data using the operator checklist.",
                                "Storage binaries are NOT included if storage_objects > 0.",
-                               "Roles/password hashes are sensitive recovery material. This toolkit never executes roles.sql."]
+                               "Roles and Auth records are sensitive recovery material. This toolkit never executes roles.sql."]
+        if temporary_role:
+            manifest["remaining"].append("Database login role passwords were deliberately omitted; recreate service credentials separately. Auth table data remains in database.dump.")
     finally:
         write_json(root/"manifest.json",manifest)
         checksums(root)
@@ -354,7 +382,7 @@ def rehearse(root, output, skip_vault=False):
             "security_limit":"Original ownership, global roles and ACLs are preserved but not executed."}
     write_json(output/"rehearsal.json",report)
     try:
-        docker("run","--detach","--name",container,"--network","none","--label","org.nama.migration-lab=true",
+        docker("run","--pull=never","--detach","--name",container,"--network","none","--label","org.nama.migration-lab=true",
                "--env","POSTGRES_HOST_AUTH_METHOD=trust",IMAGE)
         import time
         for _ in range(60):
@@ -456,6 +484,7 @@ def main():
     b.add_argument("--user",required=True)
     b.add_argument("--database",default="postgres")
     b.add_argument("--verified-session-pooler",action="store_true")
+    b.add_argument("--temporary-role",action="store_true",help="Explicit short-lived backup role; database role passwords omitted, Auth table data retained.")
     b.add_argument("--engine",choices=("docker","native"),default="docker")
     b.add_argument("--ca-file")
     b.add_argument("--output",type=Path,required=True)
@@ -471,7 +500,7 @@ def main():
         if args.action=="backup":
             if in_worktree(args.output.resolve()):
                 raise Failure("Keep private backup output outside every Git worktree.")
-            validate_endpoint(args.project,args.transport,args.host,args.port,args.user,args.verified_session_pooler)
+            validate_endpoint(args.project,args.transport,args.host,args.port,args.user,args.verified_session_pooler,args.temporary_role)
             if not sys.stdin.isatty():
                 raise Failure("An interactive console is required. Do not pipe passwords or use an ISE/output transcript.")
             password=getpass.getpass("Database password (not saved in backup): ")
@@ -481,7 +510,7 @@ def main():
                 client=Client(host=args.host,port=args.port,user=args.user,database=args.database,secret=secret,
                               engine=args.engine,ca=args.ca_file)
                 del password
-                result=capture(client,args.output.resolve(),args.project,args.transport,args.attachments)
+                result=capture(client,args.output.resolve(),args.project,args.transport,args.attachments,temporary_role=(args.user.split(".")[0] if args.temporary_role else None))
                 print("Database archive and roles captured. Environment completeness still requires the operator checklist.")
         elif args.action=="verify":
             verify(args.backup);print("File set and SHA-256 checksums verified.")
@@ -495,7 +524,7 @@ def main():
             if not re.fullmatch(r"nama-migration-lab-[a-f0-9]{12}",name):
                 raise Failure("Unexpected rehearsal container name.")
             LabClient(name)
-            docker("rm","-f",name)
+            docker("rm","-f","-v",name)
             print("Only the named local rehearsal container was removed. Original artifacts remain intact.")
         elif args.action=="derive-rassan":
             derive(args.backup.resolve(),args.rehearsal.resolve(),args.output.resolve())
@@ -508,3 +537,4 @@ def main():
     return 0
 if __name__=="__main__":
     sys.exit(main())
+
