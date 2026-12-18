@@ -4,7 +4,7 @@ The Demo Home at /dashboard uses the existing shell, date, search, contact avata
 
 ## Deployment prerequisite
 
-Do not deploy the frontend alone to authenticated Demo users. Apply the NEW migration 20261218120000_nama_home_v6.sql in a separately approved deployment. This task only applies it to disposable PostgreSQL.
+Do not deploy the frontend alone to authenticated Demo users. Verify the recorded migration 20261218065703_nama_home_v6.sql before deploying Home. The migration filename matches the hosted history. New installations should run it once, after the account lifecycle schema.
 
 The migration creates nama_demo_home and two authenticated RPCs, nama_home_read and nama_home_save. Ownership uses auth.uid(), the organization comes from the current Demo snapshot, and live_session enforces existing account activation and revocation rules. JSON shape and limits are validated on the server. An expected revision protects against stale edits. Direct writes are revoked. Legacy nama_demo_preferences constraints and records remain unchanged.
 

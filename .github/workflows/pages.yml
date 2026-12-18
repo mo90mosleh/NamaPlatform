@@ -133,3 +133,39 @@ jobs:
         with:
           name: live-demo-smoke-${{ github.run_attempt }}
           path: presentation/test-results/
+
+  release-1-2-0:
+    name: Publish Nama v1.2.0
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release Nama v1.2.0 (#7)')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the verified deployment and publish its release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/contents/presentation/package.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -r .version)" = 1.2.0
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh api "repos/$GH_REPO/git/ref/tags/v1.2.0" --silent 2>/dev/null; then
+            test "$(gh api "repos/$GH_REPO/commits/v1.2.0" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          if ! gh release view v1.2.0 >/dev/null 2>&1; then
+            gh release create v1.2.0 --target "$GITHUB_SHA" --title "NamaPlatform v1.2.0" --notes-file - <<'NOTES'
+          ## نما ۱٫۲٫۰
+
+          - صفحهٔ «خانه» با هشت نوع ویجت، چیدمان شخصی و جست‌وجو
+          - اندازهٔ یکسان کارت‌های شاخص، پیش‌نمایش تغییر اندازه و نمایش هر دو شاخص در نمودار ترکیبی
+          - ورود چهارمرحله‌ای اکسل و بررسی مقادیر پیش از ثبت
+          - سطوح سازمانی، اتصال‌های بهبودیافته و امکان انتخاب چند سمت در فرم شخص
+          - مدیریت روابط در شناسنامهٔ فرآیند و به‌روزرسانی نمایار و تورها
+
+          [مشاهدهٔ دموی نما](https://mo90mosleh.github.io/NamaPlatform/)
+
+          این انتشار مربوط به دموی نماست. نصب‌های اختصاصی بستهٔ به‌روزرسانی جداگانه دارند.
+          NOTES
+          fi
+          test "$(gh api "repos/$GH_REPO/commits/v1.2.0" --jq .sha)" = "$GITHUB_SHA"

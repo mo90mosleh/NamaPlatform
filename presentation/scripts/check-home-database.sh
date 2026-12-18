@@ -19,7 +19,7 @@ files=(
  supabase/migrations/20261130203000_nama_demo_login_gate.sql
  supabase/migrations/20261205180827_nama_account_lifecycle.sql
  tests/demo-shared-kpi-fixture.sql
- supabase/migrations/20261218120000_nama_home_v6.sql
+ supabase/migrations/20261218065703_nama_home_v6.sql
  tests/home-v6.sql
 )
 cat "${files[@]}" | docker exec -i "$container" psql -q -v ON_ERROR_STOP=1 -U postgres -d "$database"

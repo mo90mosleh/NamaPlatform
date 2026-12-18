@@ -121,6 +121,12 @@ for (const [width, height] of sizes)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(
       1,
     );
+    const dateAndTime = await page.locator('.home-top .dashboard-date').evaluate(el => {
+      const [date,clock]=[...el.querySelectorAll('time')].map(e=>e.getBoundingClientRect());
+      return {delta:Math.abs(date.y+date.height/2-clock.y-clock.height/2),overflow:el.scrollWidth-el.clientWidth};
+    });
+    expect(dateAndTime.delta).toBeLessThan(4);
+    expect(dateAndTime.overflow).toBeLessThanOrEqual(1);
     await page.screenshot({ path: info.outputPath('normal.png') });
     await btn(page, 'شخصی‌سازی').click();
     await page.screenshot({ path: info.outputPath('editing.png') });

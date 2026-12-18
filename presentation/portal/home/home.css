@@ -2,6 +2,7 @@
   container-type: inline-size;
   --home-gap: 16px;
 }
+.home-short-date { display: none; }
 .home-top {
   display: flex;
   align-items: center;
@@ -361,22 +362,18 @@
   }
   .home-top > .dashboard-date {
     padding: 0 5px;
-    max-width: 95px;
-    flex-wrap: wrap;
-    gap: 0;
+    flex-wrap: nowrap;
+    gap: 5px;
     justify-content: center;
     line-height: 1.2;
   }
   .home-top > .dashboard-date > svg {
     display: none;
   }
-  .home-top > .dashboard-date > time {
-    font-size: 10px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 85px;
-    white-space: nowrap;
-  }
+  .home-top .home-long-date, .home-top .dashboard-clock svg { display: none; }
+  .home-top .home-short-date { display: inline; }
+  .home-top .dashboard-date time, .home-top .dashboard-clock { font-size: 12px; }
+  .home-top .dashboard-clock { padding-inline-start: 5px; }
   .home-primary > span {
     display: none;
   }
@@ -464,8 +461,7 @@
     font-size: 12px;
   }
   .home-top > .dashboard-date {
-    min-width: 76px;
-    width: 86px;
+    width: auto;
   }
   .home-top .dashboard-search label {
     padding: 0 5px;

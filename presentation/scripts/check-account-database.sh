@@ -16,7 +16,7 @@ cat tests/account-lifecycle-bootstrap.sql \
   supabase/migrations/20261214223400_nama_demo_shared_kpi_v110.sql \
   supabase/migrations/20261216211421_chart_levels_and_kpi_import.sql \
   supabase/migrations/20261217120000_demo_person_positions.sql \
-  supabase/migrations/20261218120000_nama_home_v6.sql \
+  supabase/migrations/20261218065703_nama_home_v6.sql \
   tests/demo-shared-kpi-write.sql \
   tests/demo-shared-kpi-profile.sql \
   tests/demo-shared-kpi-read.sql \
