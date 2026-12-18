@@ -47,7 +47,6 @@ function destinations(data:Data) {
  const goals=loadPortfolio(data).objectives;
  return [
   ...visibleModules(data).map(({path,name})=>({path,name,type:'بخش'})),
-  {path:'/process-map',name:'نقشه فرآیندها',type:'بخش'},
   {path:'/process-governance/apqc',name:'طبقه‌بندی APQC',type:'بخش'},
   {path:'/kpis?tab=profiles',name:'شناسنامهٔ شاخص‌ها',type:'بخش'},
   {path:'/kpis?tab=power-bi',name:'داشبوردهای Power BI',type:'بخش'},
