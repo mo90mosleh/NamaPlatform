@@ -1,0 +1,30 @@
+{
+  "organization_tables": [
+    "users",
+    "sessions",
+    "org_units",
+    "positions",
+    "persons",
+    "assignments",
+    "process_nodes",
+    "process_profiles",
+    "process_permissions",
+    "process_relations",
+    "kpis",
+    "kpi_org_links",
+    "process_kpis",
+    "documents",
+    "training_videos",
+    "process_references",
+    "kpi_requirements",
+    "portal_memberships",
+    "organization_settings",
+    "process_models",
+    "bpms_references",
+    "raci_rows",
+    "authority_rows",
+    "kpi_data_requirements",
+    "kpi_measurements"
+  ],
+  "note": "Unknown organization tables or embedded excluded IDs halt derivation. This is a staging export, not a commercial importer."
+}
