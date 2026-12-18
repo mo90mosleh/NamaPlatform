@@ -131,7 +131,12 @@ export function KpiImportWizard({
   }
   function download(report = false) {
     void run(async () => {
-      const blob = await make(report ? bad.map((r) => [...r.cells, r.line, r.error]) : p.rows, report);
+      const brand = getComputedStyle(root.current ?? document.documentElement).getPropertyValue('--brand');
+      const blob = await make(
+        report ? bad.map((r) => [...r.cells, r.line, r.error]) : p.rows,
+        report,
+        brand.trim(),
+      );
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
       link.download = report ? 'nama-errors.xlsx' : 'nama-template.xlsx';

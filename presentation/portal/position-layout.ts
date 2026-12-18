@@ -42,6 +42,40 @@ export function positionRanks(items: ChartItem[]) {
   return ranks;
 }
 
+// Use the same packing on the horizontal and vertical axes. A branch owns
+// its entire reporting span, even when one report skips an intermediate row.
+type Branch<T> = { item: T; width: number; offset: number; children: Branch<T>[] };
+function pack<T>(
+  items: T[],
+  parentOf: (item: T) => T | undefined,
+  size: (item: T) => number,
+  gap: number,
+) {
+  // Items are in increasing rank order. Only strictly later ranks can
+  // become children. Same-rank links stay lateral and cycles can't recurse.
+  const nodes = new Map<T, Branch<T>>();
+  const roots: Branch<T>[] = [];
+  for (const item of items) {
+    const node: Branch<T> = { item, width: size(item), offset: 0, children: [] };
+    const parent = parentOf(item);
+    const branch = parent && nodes.get(parent);
+    (branch ? branch.children : roots).push(node);
+    nodes.set(item, node);
+  }
+  const span = (list: Branch<T>[]) => list.reduce((sum, n) => sum + n.width + gap, -gap);
+  const ordered = [...nodes.values()];
+  for (const n of ordered.slice().reverse()) n.width = Math.max(n.width, span(n.children));
+  function place(list: Branch<T>[], start: number) {
+    for (const n of list) {
+      n.offset = start + n.width / 2;
+      start += n.width + gap;
+    }
+  }
+  place(roots, 0);
+  for (const n of ordered) place(n.children, n.offset - span(n.children) / 2);
+  return { width: Math.max(0, span(roots)), nodes };
+}
+
 export function positionLayout(
   items: ChartItem[],
   admin: boolean,
@@ -50,84 +84,125 @@ export function positionLayout(
 ) {
   const vertical = direction === 'vertical';
   const ranks = positionRanks(items);
+  const rank = (n: ChartItem) => ranks.get(n.id)!;
+  const unit = (n: ChartItem) => n.unitId ?? n.id;
+  const lookup = new Map(items.map(n => [n.id, n]));
+  const heads = items.filter(n => !n.parentId || !lookup.has(n.parentId));
+  const head = heads.length === 1 ? heads[0] : undefined;
+  const direct = head ? items.filter(n => n.parentId === head.id) : [];
+  // A common head is independent of its own department's lane. Its other
+  // members (e.g. an assistant) retain their actual unit and supervisor.
+  const apex = head && direct.some(n => unit(n) !== unit(head)) &&
+    (direct.every(n => rank(n) > rank(head)) || new Set(direct.filter(n => unit(n) !== unit(head)).map(unit)).size > 1)
+    ? head : undefined;
+  if (apex && direct.some(n => rank(n) === rank(apex))) ranks.set(apex.id, rank(apex) - 1);
+
   const units = new Map<string, ChartItem[]>();
   for (const n of items) {
-    const key = n.unitId ?? n.id;
+    const key = unit(n);
     if (!units.has(key)) units.set(key, []);
-    units.get(key)!.push(n);
+    if (n !== apex) units.get(key)!.push(n);
   }
+  if (apex && !units.get(unit(apex))!.length) units.delete(unit(apex));
   const plans = Array.from(units, ([id, members]) => {
-    const sorted = members.slice().sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!);
+    const sorted = members.slice().sort((a, b) => rank(a) - rank(b));
     const collapsed = closed.has(id) && members.length > 1;
     const visible = collapsed ? sorted.slice(0, 1) : sorted;
     return { id, members, collapsed, visible, root: members.length === 1 && !members[0].parentId };
   });
-  const visible = plans.flatMap((g) => g.visible);
-  const used = [...new Set(visible.map((n) => ranks.get(n.id)!))].sort((a, b) => a - b);
-  const index = (n: ChartItem) => used.indexOf(ranks.get(n.id)!);
-  const cards: Card[] = [],
-    clusters: Cluster[] = [];
-  const rowHeight = Math.max(128, ...visible.map((n) => chartNodeSize(n, admin).height));
-  const top = Math.max(4, ...visible.map((n) => chartInsets(n).top));
+  const visible = plans.flatMap(g => g.visible);
+  if (apex) visible.unshift(apex);
+  const used = [...new Set(visible.map(rank))].sort((a, b) => a - b);
+  const rows = new Map(used.map((r, i) => [r, i]));
+  const index = (n: ChartItem) => rows.get(rank(n))!;
+  const cards: Card[] = [], clusters: Cluster[] = [];
+  const rowHeight = Math.max(128, ...visible.map(n => chartNodeSize(n, admin).height));
+  const top = Math.max(4, ...visible.map(n => chartInsets(n).top));
   const step = vertical ? rowHeight + top + 112 : 322;
-  const groups = plans.map((plan) => {
-    const rows = new Map<number, ChartItem[]>();
+  const cell = vertical ? 212 : rowHeight + top;
+  const deptGap = vertical ? 38 : 94;
+  function place(n: ChartItem, center: number): Card {
+    const size = chartNodeSize(n, admin);
+    const row = index(n);
+    const x = vertical ? center - size.width / 2 : (used.length - 1 - row) * step;
+    const y = vertical ? row * step : center - size.height / 2;
+    const card = { ...n, ...size, x, y, row };
+    cards.push(card);
+    return card;
+  }
+
+  const groups = plans.map(plan => {
+    const members = new Map(plan.visible.map(n => [n.id, n]));
+    const parent = (n: ChartItem) => {
+      const p = members.get(n.parentId ?? '');
+      return p && rank(p) < rank(n) ? p : undefined;
+    };
+    // Disconnected runs that occupy disjoint ranks can reuse the same
+    // columns. This keeps independent reports and collapsed groups compact.
+    const windows = plan.visible.map(index);
+    const last = new Map(plan.visible.map(n => [n, index(n)]));
+    for (const n of plan.visible.slice().reverse()) {
+      const p = parent(n);
+      if (p) last.set(p, Math.max(last.get(p)!, last.get(n)!));
+    }
+    const bands: ChartItem[][] = [];
+    let through = -1;
     for (const n of plan.visible) {
-      const row = index(n);
-      if (!rows.has(row)) rows.set(row, []);
-      rows.get(row)!.push(n);
+      if (index(n) > through) bands.push([]);
+      bands[bands.length - 1].push(n);
+      through = Math.max(through, last.get(n)!);
     }
-    const size = (n: ChartItem) => (vertical ? 212 : chartNodeSize(n, admin).height + chartInsets(n).top);
-    const span = (nodes: ChartItem[]) => nodes.reduce((sum, n) => sum + size(n) + 18, -18);
-    const width = Math.max(...Array.from(rows.values(), span));
-    return { ...plan, rows, size, span, width };
+    const packed = bands.map(band => pack(band, parent, () => cell, 18));
+    const width = Math.max(...packed.map(b => b.width));
+    const offsets = new Map<ChartItem, number>();
+    for (const b of packed) {
+      for (const [n, branch] of b.nodes) offsets.set(n, branch.offset - b.width / 2);
+    }
+    return { ...plan, width, offsets, first: windows[0], last: windows[windows.length - 1] };
   });
-  // Singleton roots sit above the grouped departments when the first row is free.
-  const floating =
-    groups.every((g) => (g.root ? g.rows.has(0) : !g.rows.has(0))) &&
-    groups.some((g) => g.root) &&
-    used.length > 1;
-  const lanes = groups.filter((g) => !floating || !g.root),
-    roots = groups.filter((g) => floating && g.root);
-  const total = (list: typeof groups) => list.reduce((sum, g) => sum + g.width + (vertical ? 38 : 94), 0);
-  const extent = Math.max(total(lanes), total(roots));
-  for (const list of [lanes, roots]) {
-    let cursor = (extent - total(list)) / 2;
-    for (const g of list) {
-      const seats: Card[] = [];
-      for (const [row, nodes] of g.rows) {
-        let cross = cursor + (g.width - g.span(nodes)) / 2;
-        for (const n of nodes) {
-          const size = chartNodeSize(n, admin);
-          const x = vertical ? cross : (used.length - 1 - row) * step;
-          const y = vertical ? row * step : cross + chartInsets(n).top;
-          seats.push({ ...n, ...size, x, y, row });
-          cross += g.size(n) + 18;
-        }
-      }
-      cards.push(...seats);
-      if (!g.root) {
-        const x = Math.min(...seats.map((n) => n.x)) - 8,
-          y = Math.min(...seats.map((n) => n.y - chartInsets(n).top)) - 52;
-        const width = Math.max(...seats.map((n) => n.x + n.width)) + 8 - x;
-        // Horizontal rank gutters must remain clear even inside a long department.
-        const headerWidth = vertical ? width - 16 : 212;
-        const header = { x: x + width - 8 - headerWidth, y: y + 5, width: headerWidth, height: 39 };
-        clusters.push({
-          header,
-          id: g.id,
-          title: g.members[0].subtitle ?? '',
-          count: g.members.length,
-          collapsed: g.collapsed,
-          anchor: seats[0].id,
-          x,
-          y,
-          width,
-          height: Math.max(...seats.map((n) => n.y + n.height)) + 9 - y,
-        });
-      }
-      cursor += g.width + (vertical ? 38 : 94);
-    }
+  // An entire department may itself be the branch of another department.
+  // Nest it only when the two rectangles occupy disjoint rank ranges and
+  // the upstream exit is unambiguous. Keep mixed reporting lines intact.
+  const owners = new Map(groups.flatMap(g => g.visible.map(n => [n.id, g] as const)));
+  function upstream(g: (typeof groups)[number]) {
+    const incoming = g.visible.filter(n => owners.get(n.parentId ?? '') !== g);
+    const source = incoming[0]?.parentId;
+    if (!source || incoming.some(n => n.parentId !== source)) return undefined;
+    const parent = owners.get(source);
+    if (!parent || parent.last >= g.first) return undefined;
+    const manager = lookup.get(source)!;
+    if (index(manager) !== parent.last || parent.offsets.get(manager) !== 0) return undefined;
+    return parent;
+  }
+  // Retain department order across branches and folds, irrespective of how
+  // far below the head a department starts.
+  const branches = new Map(groups.map(g => [g, upstream(g)]));
+  const forest = groups.filter(g => !branches.get(g));
+  const queue = [...forest];
+  const downstream = new Map<typeof groups[number], typeof groups>();
+  for (const g of groups) {
+    const p = branches.get(g);
+    if (!p) continue;
+    if (!downstream.has(p)) downstream.set(p, []);
+    downstream.get(p)!.push(g);
+  }
+  for (const g of queue) queue.push(...(downstream.get(g) ?? []));
+  const layout = pack(queue, g => branches.get(g), g => g.width, deptGap);
+  if (apex) place(apex, layout.width / 2);
+  for (const g of groups) {
+    const center = layout.nodes.get(g)!.offset;
+    const seats = g.visible.map(n => place(n, center + g.offsets.get(n)!));
+    if (g.root) continue;
+    const x = Math.min(...seats.map(n => n.x)) - 8;
+    const y = Math.min(...seats.map(n => n.y - chartInsets(n).top)) - 52;
+    const width = Math.max(...seats.map(n => n.x + n.width)) + 8 - x;
+    const headerWidth = vertical ? width - 16 : 212;
+    const header = { x: x + width - 8 - headerWidth, y: y + 5, width: headerWidth, height: 39 };
+    clusters.push({
+      header, id: g.id, title: g.members[0].subtitle ?? '', count: g.members.length,
+      collapsed: g.collapsed, anchor: seats[0].id, x, y, width,
+      height: Math.max(...seats.map(n => n.y + n.height)) + 9 - y,
+    });
   }
   const byId = new Map(cards.map((n) => [n.id, n]));
   const routes = new Map<string, Point[]>();

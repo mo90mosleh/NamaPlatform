@@ -71,14 +71,14 @@
 .commercial-kpi-entry-v3 .review-excel-dates summary { min-inline-size: 0; width: 100%; box-sizing: border-box; }
 .commercial-kpi-entry-v3 .review-excel-dates summary bdi { white-space: nowrap; }
 .commercial-kpi-entry-v3 .review-excel-frequency {
-  color: #355a61;
-  background: #eaf3f3;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 6%, white);
   border-radius: 99px;
   padding-inline: 5px;
   white-space: nowrap;
 }
-.commercial-kpi-entry-v3 .review-excel-template-count { display: grid; gap: 2px; color: #4d666b; font-size: .79rem; }
-.commercial-kpi-entry-v3 .review-excel-template-count strong { color: #195754; }
+.commercial-kpi-entry-v3 .review-excel-template-count { display: grid; gap: 2px; color: #536477; font-size: .79rem; }
+.commercial-kpi-entry-v3 .review-excel-template-count strong { color: var(--brand); }
 @media (max-width: 430px) {
 .commercial-kpi-entry-v3 .review-excel-dates summary { padding-inline: 6px; gap: 4px; font-size: .79rem; }
 .commercial-kpi-entry-v3 .review-excel-dates summary svg { flex: 0 0 13px; }
@@ -105,8 +105,8 @@
   gap: 5px;
   padding: 3px 7px;
   font-size: .75rem;
-  color: #355a61;
-  background: #eaf3f3;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 6%, white);
 }
 .commercial-kpi-entry-v3 .review-excel-result-counts li[data-state="خطا"] { background: #fff0ef; color: #8c3232; }
 .commercial-kpi-entry-v3 .review-excel-results-scroll { overflow: auto; max-block-size: min(290px, 42dvh); }

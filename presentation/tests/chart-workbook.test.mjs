@@ -265,3 +265,52 @@ test('lateral neighbours and longer same-rank hops preserve endpoint identities'
   assert.equal(path.length, 4);
   assert.ok(path[1][0] < source.header.x && path[2][0] < source.header.x);
 });
+
+for (const direction of ['vertical', 'horizontal']) {
+  test('shared head and asymmetric reporting branches stay centered ' + direction, () => {
+    const raw = [
+      seat('director', null, 'central', 0),
+      seat('manager', 'director', 'large', 0),
+      seat('other', 'director', 'small', 0),
+      seat('individual', 'director', 'central', 3),
+      seat('left', 'manager', 'large', 2),
+      seat('middle', 'manager', 'large', 2),
+      seat('right', 'manager', 'large', 2),
+      seat('right-report', 'right', 'large', 3),
+      seat('b', 'middle', 'large', 3),
+      seat('left-report', 'left', 'large', 3),
+      seat('direct', 'manager', 'large', 3),
+      seat('a', 'middle', 'large', 3),
+      seat('sub', 'other', 'small', 1),
+      seat('team', 'sub', 'small', 2),
+      seat('staff', 'team', 'small', 3),
+    ];
+    const vertical = direction === 'vertical';
+    const center = (n) => vertical ? n.x + n.width / 2 : n.y + n.height / 2;
+    const midpoint = (list) => (Math.min(...list.map(center)) + Math.max(...list.map(center))) / 2;
+    for (const items of [raw, raw.map(({ rank, ...n }) => n), raw.slice().reverse()]) {
+      for (const folded of [[], ['large'], ['small'], ['small', 'large']]) {
+        const { cards, clusters, routes } = positionLayout(items, true, direction, new Set(folded));
+        const head = cards.find((n) => n.id === 'director');
+        assert.equal(routes.size, cards.length - 1);
+        assert.equal(center(head), midpoint(cards));
+        assert.ok(cards.every((n) => n === head || n.row > head.row));
+        assert.equal(clusters.find((g) => g.id === 'central').anchor, 'individual');
+        for (const n of cards) {
+          const descendants = cards.filter((r) => r.parentId === n.id);
+          if (!descendants.length) continue;
+          if (descendants.length === 1) {
+            assert.equal(center(n), center(descendants[0]));
+            assert.equal(routes.get(descendants[0].id).length, 2);
+          }
+          for (const child of descendants) descendants.push(...cards.filter((r) => r.parentId === child.id));
+          assert.equal(center(n), midpoint(descendants), n.id);
+        }
+        const arms = cards.filter((n) => n.parentId === head.id).map((n) => routes.get(n.id));
+        const buses = arms.filter((path) => path.length > 2).map((path) => path[1][vertical ? 1 : 0]);
+        assert.equal(new Set(buses).size, 1);
+        for (const a of cards) for (const b of cards) if (a !== b) assert.ok(!collide(a, b));
+      }
+    }
+  });
+}

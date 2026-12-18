@@ -116,7 +116,13 @@ export function review(lines: unknown[][], template: Matrix, actuals: Measure[])
   if (!out.length) throw Error('هیچ ردیف داده‌ای پیدا نشد.');
   return out;
 }
-export async function make(rows: Matrix, report = false) {
+export async function make(rows: Matrix, report = false, brand = '') {
+  const header = /^#[0-9a-f]{6}$/i.test(brand) ? brand.toUpperCase() : '#334155';
+  const [red, green, blue] = [1, 3, 5].map((i) => {
+    const value = parseInt(header.slice(i, i + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const ink = 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.179 ? '#000000' : '#FFFFFF';
   const { default: write } = await import('write-excel-file/universal-single-thread');
   const titles = report ? [...head, 'ردیف فایل', 'علت خطا'] : head;
   const data = [titles, ...rows].map((r, i) =>
@@ -127,8 +133,8 @@ export async function make(rows: Matrix, report = false) {
       fontFamily: 'Tahoma',
       fontSize: 11,
       fontWeight: i ? undefined : ('bold' as const),
-      color: i ? '#23453E' : '#FFFFFF',
-      backgroundColor: !i ? '#205F54' : j === 5 ? '#FFF0BE' : i % 2 ? '#FFFFFF' : '#F2F7F6',
+      color: i ? '#263445' : ink,
+      backgroundColor: !i ? header : j === 5 ? '#FFF0BE' : i % 2 ? '#FFFFFF' : '#F4F6F8',
     })),
   );
   return write(data, {

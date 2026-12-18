@@ -1,9 +1,10 @@
 .kpi-import {
-  color: #233c39;
+  color: #263445;
   font-size: 14px;
   line-height: 1.8;
-  --g: #175c50;
-  --l: #dbe5e4;
+  --import-hover: color-mix(in srgb, var(--brand) 5%, white);
+  --import-selected: color-mix(in srgb, var(--brand) 10%, white);
+  --import-border: color-mix(in srgb, var(--brand) 45%, white);
 }
 .kpi-import button:where(:not(.kpi-date-picker *)),
 .kpi-import input,
@@ -37,7 +38,7 @@
 }
 .kpi-import h1 {
   font-size: 21px;
-  color: var(--g);
+  color: var(--brand);
 }
 .kpi-import h2 {
   font-size: 18px;
@@ -45,7 +46,7 @@
 }
 .kpi-import p,
 .kpi-import small {
-  color: #607572;
+  color: #536477;
   margin: 4px 0 14px;
 }
 .kpi-import small {
@@ -61,12 +62,12 @@
   justify-content: center;
   padding: 9px 14px;
   border-radius: 9px;
-  color: var(--g);
+  color: var(--brand);
   gap: 7px;
   white-space: nowrap;
 }
 .kpi-import button:where(:not(.kpi-date-picker *)):hover {
-  background: #edf4f2;
+  background: var(--import-hover);
 }
 .kpi-import button:where(:not(.kpi-date-picker *)):disabled {
   opacity: 0.45;
@@ -79,10 +80,10 @@
 .kpi-import .primary,
 .kpi-import .primary:hover {
   color: white;
-  background: var(--g);
+  background: var(--brand);
 }
 .kpi-import .primary:hover {
-  background: #11483e;
+  background: color-mix(in srgb, var(--brand) 84%, black);
 }
 .kpi-import nav {
   gap: 0;
@@ -92,33 +93,33 @@
   flex: 1;
   position: relative;
   font-size: 14px;
-  color: #718282;
+  color: #5c6878;
   padding: 4px;
   opacity: 1 !important;
 }
 .kpi-import nav button b {
   display: grid;
   place-items: center;
-  background: #e4eae9;
+  background: #e9edf2;
   border-radius: 50%;
   width: 30px;
   height: 30px;
 }
 .kpi-import nav button.active {
-  color: var(--g);
+  color: var(--brand);
   font-weight: bold;
 }
 .kpi-import nav button.active b {
-  background: var(--g);
+  background: var(--brand);
   color: white;
 }
 .kpi-import nav button + button {
-  border-right: 1px solid #d5dfdd;
+  border-right: 1px solid var(--line);
 }
 .kpi-import article,
 .kpi-import footer {
   background: white;
-  border: 1px solid var(--l);
+  border: 1px solid var(--line);
   padding: 22px;
   border-radius: 16px 16px 0 0;
 }
@@ -128,23 +129,23 @@
   border-top: 0;
   border-radius: 0 0 16px 16px;
   padding: 13px 20px;
-  box-shadow: 0 -4px 14px #214a4108;
+  box-shadow: 0 -4px 14px #18213308;
 }
 .kpi-import footer span {
   margin-left: auto;
-  color: #59716e;
+  color: #536477;
 }
 .kpi-import input,
 .kpi-import select,
 .kpi-import .search {
-  border: 1px solid #cfdcda;
+  border: 1px solid var(--line);
   background: white;
   border-radius: 9px;
   padding: 8px 11px;
   min-width: 0;
 }
 .kpi-import input[type='checkbox'] {
-  accent-color: var(--g);
+  accent-color: var(--brand);
   width: 17px;
   height: 17px;
   flex-shrink: 0;
@@ -153,7 +154,7 @@
 .kpi-import .search {
   flex: 1;
   padding-block: 0;
-  color: #627976;
+  color: #536477;
   min-width: 0;
 }
 .kpi-import .search input {
@@ -167,16 +168,16 @@
   margin: 13px 0;
 }
 .kpi-import .pills button {
-  border: 1px solid var(--l);
+  border: 1px solid var(--line);
   padding: 4px 14px;
   border-radius: 20px;
   font-size: 13px;
 }
 .kpi-import .pills button[aria-pressed='true'],
 .kpi-import .marked {
-  background: #e8f5f0;
-  color: var(--g);
-  border-color: #87b9ac;
+  background: var(--import-selected);
+  color: var(--brand);
+  border-color: var(--import-border);
 }
 .kpi-import .pills button:last-child:not([aria-pressed]) {
   border-color: transparent;
@@ -192,7 +193,7 @@
 .kpi-import section {
   max-height: 37vh;
   overflow: auto;
-  border: 1px solid var(--l);
+  border: 1px solid var(--line);
   border-radius: 11px;
   margin: 10px 0 14px;
 }
@@ -206,10 +207,10 @@
 }
 .kpi-import .item + .item,
 .kpi-import .line + .line {
-  border-top: 1px solid #e8eded;
+  border-top: 1px solid var(--line);
 }
 .kpi-import .item:hover {
-  background: #f1f8f6;
+  background: var(--import-hover);
 }
 .kpi-import .item strong,
 .kpi-import .line strong {
@@ -217,7 +218,7 @@
 }
 .kpi-import .item span {
   width: 29%;
-  color: #526764;
+  color: #536477;
 }
 .kpi-import em {
   font-style: normal;
@@ -238,7 +239,7 @@
   text-align: center;
 }
 .kpi-import .notice {
-  background: #eff7f4;
+  background: var(--import-hover);
   padding: 14px;
   border-radius: 10px;
 }
@@ -250,9 +251,9 @@
   align-items: center;
   gap: 10px;
   padding: 40px 10px;
-  color: var(--g);
-  border: 1px dashed #85afa7;
-  background: #f6faf9;
+  color: var(--brand);
+  border: 1px dashed var(--import-border);
+  background: var(--import-hover);
   border-radius: 14px;
   position: relative;
   margin: 20px 0;
@@ -266,7 +267,7 @@
   cursor: pointer;
 }
 .kpi-import .line b {
-  color: #157058;
+  color: var(--brand);
   font-size: 13px;
   max-width: 34%;
 }
@@ -374,7 +375,7 @@
   flex-wrap: wrap;
 }
 .kpi-import .drop:focus-within {
-  outline: 2px solid var(--g);
+  outline: 2px solid var(--brand);
 }
 .kpi-import .primary {
   min-width: 0;

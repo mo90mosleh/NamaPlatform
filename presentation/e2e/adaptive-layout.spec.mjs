@@ -1076,6 +1076,7 @@ test('XLSX download, validation, revision and reload', async ({ page }, info) =>
     route.fulfill({
       json: {
         ...snapshot,
+        organization: { ...snapshot.organization, primary_color: '#2f4f86' },
         kpis: snapshot.kpis.map((k, i) => ({ ...k, frequency: i % 2 ? 'ماهانه' : 'هفتگی' })),
       },
     }),
@@ -1089,6 +1090,11 @@ test('XLSX download, validation, revision and reload', async ({ page }, info) =>
   };
   await page.goto('/#/kpis?tab=profiles');
   await open();
+  const accent = 'rgb(47, 79, 134)';
+  await expect(wizard.locator('h1')).toHaveCSS('color', accent);
+  await expect(wizard.locator('nav .active b')).toHaveCSS('background-color', accent);
+  await expect(wizard.locator('footer .primary')).toHaveCSS('background-color', accent);
+  await expect(wizard.locator('.item input').first()).toHaveCSS('accent-color', accent);
   for (const f of ['هفتگی', 'ماهانه']) {
     await button(f).click();
     await wizard.locator('.item input').first().check();
@@ -1108,6 +1114,7 @@ test('XLSX download, validation, revision and reload', async ({ page }, info) =>
   expect(xml).toContain('rightToLeft="1"');
   expect(xml).toContain('frozen');
   expect(strFromU8(book['xl/styles.xml'])).toContain('FFF0BE');
+  expect(strFromU8(book['xl/styles.xml'])).toContain('2F4F86');
   const fill = (bad = false) => {
     const rows = xml.replace(/<row\b[^>]*>[\s\S]*?<\/row>/g, (row) => {
       const i = Number(row.match(/r="(\d+)"/)?.[1]);
@@ -1149,7 +1156,9 @@ test('XLSX download, validation, revision and reload', async ({ page }, info) =>
   await expect(wizard.getByRole('alert')).toContainText('اصلاح');
   const report = page.waitForEvent('download');
   await button('گزارش خطاها').click();
-  expect(unzipSync(readFileSync(await (await report).path()))[sheet]).toBeTruthy();
+  const errors = unzipSync(readFileSync(await (await report).path()));
+  expect(errors[sheet]).toBeTruthy();
+  expect(strFromU8(errors['xl/styles.xml'])).toContain('2F4F86');
   await button('بارگذاری مجدد').click();
   await input.setInputFiles(fill());
   await expect(wizard.locator('.line').first()).toContainText('۱۲٫۵');
