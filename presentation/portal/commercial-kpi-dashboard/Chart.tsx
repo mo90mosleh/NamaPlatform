@@ -32,17 +32,22 @@ type Props = {
 export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
   const targets = useContext(PeriodTargets);
   const plot = useRef<SVGSVGElement>(null);
-  const [height, setHeight] = useState(151);
+  const [frame,setFrame]=useState({width:425,height:151});
   useLayoutEffect(() => {
     const svg = plot.current;
-    if (!svg || !maximized) return;
+    if (!svg) return;
     const observer = new ResizeObserver(([{ contentRect: r }]) => {
-      if (r.width) setHeight(Math.max(125, Math.round((425 * r.height) / r.width)));
+      if (r.width && r.height) {
+        const width=Math.max(180,Math.min(600,Math.round(r.width)));
+        const height=Math.max(100,Math.round(width*r.height/r.width));
+        setFrame(old=>old.width===width&&old.height===height?old:{width,height});
+      }
     });
     observer.observe(svg);
     return () => observer.disconnect();
-  }, [maximized, w.family, from, to]);
-  const bottom = (maximized ? height : 151) - 26,
+  }, [maximized, w.family, from, to, rows, w.a, w.b]);
+  const plotWidth=frame.width-100;
+  const bottom = frame.height - 26,
     span = bottom - 27;
 
   const theme = normalizedChartPalette(w.theme);
@@ -149,7 +154,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
     ...periodGoals.map(entry => entry.value),
   ]);
   const second = dual ? scale(b.map((r) => r.value)) : axis;
-  const x = (i: number) => 46 + ((periodIndex.get(timeline[i])! - firstIndex + 0.5) * 325) / (lastIndex-firstIndex+1),
+  const x = (i: number) => 46 + ((periodIndex.get(timeline[i])! - firstIndex + 0.5) * plotWidth) / (lastIndex-firstIndex+1),
     y = (v: number, s = axis) => bottom - (span * (v - s.lo)) / (s.hi - s.lo);
   const periodLabels = timeline.map(date => fullPeriodLabel(date, d.frequency));
   const monthLabels = isMonthly(d.frequency) && new Set(timeline.map(date => isoToJalaliInput(date).split('/')[0])).size === 1
@@ -168,7 +173,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
       rightEdge = x(i) + half;
     }
   }
-  function lines(values: Measure[], s: typeof axis) {
+  function lines(values: Measure[], s: typeof axis, definition: Definition) {
     const map = new Map(values.map((r) => [r.period, r.value]));
     let connected = false;
     const commands = timeline.map((date, i) => {
@@ -188,7 +193,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
         {values.map((r) => (
           <circle key={r.period} cx={x(positions.get(r.period)!)} cy={y(r.value, s)} r="3.3" fill={ink}>
             <title>
-              {fullPeriodLabel(r.period, d.frequency)} · {fmt(r.value)}
+              {definition.name} · {fullPeriodLabel(r.period, d.frequency)} · {fmt(r.value)} {definition.unit}
             </title>
           </circle>
         ))}
@@ -197,41 +202,31 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
   }
   return (
     <figure className="kp-figure">
-      {combo && (
-        <figcaption>
-          {d.name} · {d.unit}
-          {combo && other && (
-            <span>
-              {' '}
-              ━ {other.name} · {other.unit}
-            </span>
-          )}
-        </figcaption>
-      )}
+
       <svg
         ref={plot}
-        viewBox={`0 0 425 ${bottom + 26}`}
+        viewBox={`0 0 ${frame.width} ${bottom + 26}`}
         role="img"
         aria-label={d.name + ' · ' + d.frequency}
         direction="ltr"
       >
         {[0, 0.5, 1].map((f) => (
           <g key={f}>
-            <path d={'M45 ' + (bottom - f * span) + 'h327'} stroke="#dce4e7" />
+            <path d={'M45 ' + (bottom - f * span) + 'h' + plotWidth} stroke="#dce4e7" />
             <text x="40" y={bottom + 3 - f * span} textAnchor="end">
               {fmt(axis.lo + f * (axis.hi - axis.lo))}
             </text>
             {dual && (
-              <text x="377" y={bottom + 3 - f * span}>
+              <text x={frame.width-48} y={bottom + 3 - f * span}>
                 {fmt(second.lo + f * (second.hi - second.lo))}
               </text>
             )}
           </g>
         ))}
         {w.family === 'line'
-          ? lines(a, axis)
+          ? lines(a, axis, d)
           : a.map((r) => {
-              const width = Math.min(24, 240 / timeline.length);
+              const width = Math.min(24, plotWidth * .74 / (lastIndex-firstIndex+1));
               return (
                 <rect
                   key={r.period}
@@ -242,17 +237,17 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
                   fill={bar}
                 >
                   <title>
-                    {fullPeriodLabel(r.period, d.frequency)} · {fmt(r.value)}
+                    {d.name} · {fullPeriodLabel(r.period, d.frequency)} · {fmt(r.value)} {d.unit}
                   </title>
                 </rect>
               );
             })}
-        {combo && lines(b, second)}
+        {combo && lines(b, second, other!)}
         {!combo && overlay !== undefined && (
-          <path d={'M45 ' + y(overlay) + 'h327'} stroke={goal} strokeWidth="1.5" strokeDasharray="5 3" />
+          <path d={'M45 ' + y(overlay) + 'h' + plotWidth} stroke={goal} strokeWidth="1.5" strokeDasharray="5 3"><title>هدف {fmt(overlay)} {d.unit}</title></path>
         )}
         {periodGoals.map(({date, index, value}) => {
-          const half = 162.5 / timeline.length;
+          const half = plotWidth / (2*(lastIndex-firstIndex+1));
           return <path key={date} data-period-target={date}
             d={'M' + (x(index) - half) + ' ' + y(value) + 'h' + (2 * half)}
             stroke={goal} strokeWidth="1.5" strokeDasharray="5 3">
@@ -261,12 +256,13 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
         })}
         {w.labels !== false &&
           timeline.length <= 8 &&
-          a.map((r) => (
+          a.filter(r=>labelWidth(fmt(r.value)) < minGap).map((r) => (
             <text
               key={r.period}
+              className="kp-value-label"
               textAnchor="middle"
               x={x(positions.get(r.period)!)}
-              y={y(r.value, axis) - 7}
+              y={y(r.value, axis) - 8}
             >
               {fmt(r.value)}
             </text>
@@ -277,12 +273,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
           </text>
         ))}
       </svg>
-      <small>
-        {d.frequency}{labels === monthLabels ? ' · ' + isoToJalaliInput(timeline[0]).split('/')[0] : ''}
-        {!combo && overlay !== undefined ? ' · خط هدف ' + fmt(overlay) : ''}
-        {periodGoals.length > 0 ? ' · خط‌چین: هدف هر دوره' : ''}
-        {!combo && w.target === 'period' && !periodGoals.length ? ' · در این بازه هدفی ثبت نشده' : ''}
-      </small>
+
     </figure>
   );
 }

@@ -80,3 +80,11 @@
   background:rgb(88 115 106 / 17%);outline:1px solid #678477;outline-offset:-1px;
 }
 .review-resizable-card[data-resize-preview=aligned]::after {border-block-end:2px dashed #527966}
+
+.kp-series-title {display:flex;flex-wrap:wrap;gap:2px 10px}
+.kp-series-title > span {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.kp-series-title i {display:inline-block;width:6px;height:12px;margin-inline-end:4px}
+.kp-series-title span + span i {width:14px;height:3px;vertical-align:middle}
+.kp-value-label {paint-order:stroke;stroke:var(--surface,white);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+
+.commercial-kpi-dashboard .review-metric-card .kp-metric {justify-items:start}
