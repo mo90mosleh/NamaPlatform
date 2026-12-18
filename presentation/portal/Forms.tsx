@@ -1,8 +1,10 @@
+import {demoAuth} from './demo-auth';
+import {PersonPositions,personSeats} from './PersonPositions';
 import {groupPositions} from './position-groups';
 import {LevelSelect} from './LevelManager';
 import {assignLevel,rankError} from './chart-levels';
 import {saveLevels} from './chart-level-store';
-import{useEffect,useRef,useState,type FormEvent}from'react';import{X}from'lucide-react';import{mutate}from'./api';import type{Data,Unit,Position,Person,Assignment}from'./types';import{errorMessage}from'./ui';
+import{useEffect,useRef,useState,type FormEvent}from'react';import{X}from'lucide-react';import{config as portalConfig,mutate}from'./api';import type{Data,Unit,Position,Person,Assignment}from'./types';import{errorMessage}from'./ui';
 export type Entity='org-units'|'positions'|'persons'|'assignments';
 export type FormTarget={kind:Entity;record?:Unit|Position|Person|Assignment;unitId?:string};
 const names:Record<Entity,string>={'org-units':'واحد سازمانی',positions:'سمت',persons:'شخص',assignments:'تخصیص سمت'};
@@ -10,6 +12,10 @@ export function EntityForm({data,target,onClose,onSaved}:{data:Data;target:FormT
  const [photo,setPhoto]=useState((target.record as Person|undefined)?.avatar_data_url??''),[photoPending,setPhotoPending]=useState(false);
  const [pending,setPending]=useState(false),[error,setError]=useState('');const ref=useRef<HTMLDialogElement>(null);const record=target.record as unknown as Record<string,string>|undefined;
  useEffect(()=>{ref.current?.showModal();return()=>ref.current?.close();},[]);
+ const integrated=target.kind==='persons'&&portalConfig.demoManagement;
+ const [selected,select]=useState(()=>record?personSeats(data,record.id).map(p=>p.id):[]);
+ const shared=integrated&&data.sharedPeople&&(!record||data.sharedPeople.people.has(record.id));
+ const selectable=shared?{...data,positions:data.positions.filter(p=>data.sharedPeople!.positions.has(p.id))}:data;
  const currentSeats=target.kind==='positions'&&record
    ?groupPositions(data.positions).find(g=>g.members.some(m=>m.id===record.id))?.members
    :undefined;
@@ -29,7 +35,15 @@ export function EntityForm({data,target,onClose,onSaved}:{data:Data;target:FormT
    const problem=rankError([...rest,seat],assignLevel(config,seats,level));
    if(problem)throw Error(problem);
  }
- const result=await mutate(target.kind+(record?'/'+record.id:''),record?'PATCH':'POST',values);
+ if(shared){
+   const {error}=await demoAuth.rpc('nama_demo_save_person',{
+     p_org:data.organization.id,p_id:record?.id??null,p_fields:values,p_seats:selected,
+     p_expected:record?personSeats(data,record.id).map(p=>p.id):[]
+   });
+   if(error)throw Error(error.code==='40001'?'تخصیص‌ها تغییر کرده‌اند. صفحه را تازه‌سازی کنید.':'ذخیرهٔ شخص و سمت‌ها انجام نشد. سمت‌های انتخاب‌شده و دسترسی را بررسی کنید.');
+   await onSaved();onClose();return;
+ }
+ const result=await mutate(target.kind+(record?'/'+record.id:''),record?'PATCH':'POST',integrated?{...values,position_ids:selected}:values);
  if(config&&!config.unavailable&&level!==(config.bindings[seat.id]??'')){
    seat.id=record?.id??result.savedId;
    try{await saveLevels({...data,positions:[...rest,seat]},assignLevel(config,seats,level))}
@@ -40,7 +54,7 @@ export function EntityForm({data,target,onClose,onSaved}:{data:Data;target:FormT
  return <dialog ref={ref} className="entity-dialog layout-dialog layout-scroll" onCancel={e=>{e.preventDefault();if(!pending)onClose();}} aria-labelledby="entity-title"><header><h2 id="entity-title">{record?'ویرایش':'افزودن'} {names[target.kind]}</h2><button className="icon-button" aria-label="بستن فرم" onClick={onClose} disabled={pending}><X size={20}/></button></header><form onSubmit={save} aria-busy={pending}>
  {target.kind==='org-units'&&<><label>نام واحد<input name="name" required maxLength={150} defaultValue={record?.name}/></label><label>کد واحد<input name="code" maxLength={150} defaultValue={record?.code??''} dir="ltr"/></label><label>واحد بالادستی<select name="parent_id" defaultValue={record?.parent_id??target.unitId??''}><option value="">بدون والد</option>{data.units.filter(u=>u.id!==record?.id).map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label></>}
  {target.kind==='positions'&&<><label>عنوان سمت<input name="title" required maxLength={150} defaultValue={record?.title}/></label><label>واحد سازمانی<select name="org_unit_id" required defaultValue={record?.org_unit_id??target.unitId??''}><option value="">انتخاب واحد</option>{data.units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{data.chartLevels&&!data.chartLevels.unavailable&&<label>سطح سازمانی{currentSeats&&currentSeats.length>1&&' (همهٔ جایگاه‌های این سمت)'}<LevelSelect data-tour="position-level" config={data.chartLevels} name="chartLevel" defaultValue={data.chartLevels.bindings[record?.id??'']??''}/></label>}<label>سمت بالادستی<select name="reports_to_position_id" defaultValue={record?.reports_to_position_id??''}><option value="">بدون سمت بالادستی</option>{data.positions.filter(p=>p.id!==record?.id).map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label></>}
- {target.kind==='persons'&&<><label>نام و نام خانوادگی<input name="display_name" required maxLength={150} defaultValue={record?.display_name}/></label><label>ایمیل<input name="email" type="email" maxLength={254} dir="ltr" defaultValue={record?.email??''}/></label><label>شماره موبایل<input name="phone" type="tel" maxLength={40} dir="ltr" defaultValue={record?.phone??''}/></label><label>شماره داخلی<input name="extension" inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} dir="ltr" defaultValue={record?.extension??''}/></label><div className="person-photo-field"><label>عکس شخص<input name="photo" type="file" accept="image/png,image/jpeg,image/webp" disabled={pending||photoPending} onChange={e=>void readPhoto(e.target.files?.[0])}/></label>{photo&&<><img src={photo} alt="پیش‌نمایش عکس شخص"/><button type="button" className="text-button" onClick={()=>setPhoto('')}>حذف عکس</button></>}{photoPending&&<small>آماده‌سازی تصویر…</small>}</div></>}
+ {target.kind==='persons'&&<><label>نام و نام خانوادگی<input name="display_name" required maxLength={150} defaultValue={record?.display_name}/></label><label>ایمیل<input name="email" type="email" maxLength={254} dir="ltr" defaultValue={record?.email??''}/></label><label>شماره موبایل<input name="phone" type="tel" maxLength={40} dir="ltr" defaultValue={record?.phone??''}/></label><label>شماره داخلی<input name="extension" inputMode="numeric" pattern="[0-9]{1,10}" maxLength={10} dir="ltr" defaultValue={record?.extension??''}/></label>{integrated&&<PersonPositions data={selectable} selected={selected} change={select}/>}<div className="person-photo-field"><label>عکس شخص<input name="photo" type="file" accept="image/png,image/jpeg,image/webp" disabled={pending||photoPending} onChange={e=>void readPhoto(e.target.files?.[0])}/></label>{photo&&<><img src={photo} alt="پیش‌نمایش عکس شخص"/><button type="button" className="text-button" onClick={()=>setPhoto('')}>حذف عکس</button></>}{photoPending&&<small>آماده‌سازی تصویر…</small>}</div></>}
  {target.kind==='assignments'&&<><label>شخص<select name="person_id" required defaultValue={record?.person_id??''}><option value="">انتخاب شخص</option>{data.persons.map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label><label>سمت<select name="position_id" required defaultValue={record?.position_id??''}><option value="">انتخاب سمت</option>{data.positions.map(p=><option key={p.id} value={p.id}>{p.title} — {data.units.find(u=>u.id===p.org_unit_id)?.name}</option>)}</select></label></>}
- {error&&<p className="alert error" role="alert">{error}</p>}<div className="form-actions"><button className="primary" disabled={pending||photoPending}>{pending?'در حال ذخیره…':'ذخیره'}</button><button type="button" className="secondary" onClick={onClose} disabled={pending}>انصراف</button></div></form></dialog>;
+ {error&&<p className="alert error" role="alert">{error}</p>}<div className="form-actions"><button className="primary" disabled={pending||photoPending||(integrated&&!selected.length)}>{pending?'در حال ذخیره…':'ذخیره'}</button><button type="button" className="secondary" onClick={onClose} disabled={pending}>انصراف</button></div></form></dialog>;
 }

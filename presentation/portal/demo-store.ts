@@ -105,6 +105,16 @@ export function updateDemoData(data: Data, path: string, method: string, value?:
       next = current ? rows.map(row => row.id === id ? {...row, ...clean} : row)
         : [...rows, {...(kind === 'org-units' ? {sort_order: Math.max(0, ...units.map(u => u.sort_order)) + 1} : {}), ...clean, id: (savedId=crypto.randomUUID())}];
     } else throw Error('رکورد پیدا نشد یا عملیات معتبر نیست.');
+    if(kind==='persons'&&method!=='DELETE'){
+      const ids=(value as {position_ids?:unknown})?.position_ids;
+      if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||
+        ids.some(id=>!positions.some(position=>position.id===id)))throw Error('حداقل یک سمت معتبر و بدون تکرار انتخاب کنید.');
+      edits.assignments=[
+        ...assignments.filter(row=>row.person_id!==savedId||ids.includes(row.position_id)),
+        ...ids.filter(id=>!assignments.some(row=>row.person_id===savedId&&row.position_id===id))
+          .map(position_id=>({id:crypto.randomUUID(),person_id:savedId,position_id}))
+      ];
+    }
     Object.assign(edits, {[table.key]: next});
   }
   try { localStorage.setItem(editsKey, JSON.stringify(edits)); }
