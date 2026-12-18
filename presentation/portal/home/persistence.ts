@@ -16,7 +16,7 @@ function readLegacy(d: Data) {
 export async function load(d: Data): Promise<Layout> {
   if (shared(d)) {
     const { data, error } = await demoAuth.rpc('nama_home_read');
-    if (error) throw Error('دریافت چیدمان مشترک انجام نشد. پیش‌نیاز Home باید روی سرور نصب باشد.');
+    if (error) throw Error('دریافت چیدمان مشترک انجام نشد. تنظیمات خانه در دسترس نیست.');
     if (data) return parse(data);
     const legacy = d.user.personId
       ? await demoAuth

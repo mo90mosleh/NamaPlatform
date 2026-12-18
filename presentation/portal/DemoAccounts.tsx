@@ -52,7 +52,7 @@ export function DemoAccountLogin({data, refresh}: {data: Data; refresh: () => Pr
   }, []);
   return <><Heading title="ورود به حساب شخصی" description="مدیر دمو ابتدا حساب شما را به یکی از افراد چارت متصل می‌کند."/>
     <section className="panel settings-panel">
-      {data.user.personId ? <button className="primary" onClick={()=>go('/dashboard')}>باز کردن داشبورد</button> :
+      {data.user.personId ? <button className="primary" onClick={()=>go('/dashboard')}>باز کردن خانه</button> :
         <form onSubmit={sendLink}>
           <label>ایمیل<input type="email" name="email" autoComplete="email" dir="ltr" required/></label>
           <div className="form-actions"><button className="primary" disabled={pending}>ارسال پیوند ورود</button>

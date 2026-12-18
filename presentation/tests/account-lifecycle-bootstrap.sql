@@ -15,8 +15,8 @@ create table auth.users(
 );
 create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),not_after timestamptz);
 create table auth.identities(user_id uuid,provider text);
-create table public.persons(id uuid primary key);
-create table public.positions(id uuid primary key,title text,org_unit_id uuid);
-create table public.assignments(person_id uuid,position_id uuid);
+create table public.persons(id uuid primary key,organization_id uuid,display_name text,email text,phone text,extension text,avatar_data_url text);
+create table public.positions(id uuid primary key,title text,org_unit_id uuid,organization_id uuid);
+create table public.assignments(person_id uuid,position_id uuid,id uuid primary key default gen_random_uuid(),organization_id uuid,unique(person_id,position_id));
 create table public.nama_demo_snapshot(id integer primary key,data jsonb);
 insert into public.nama_demo_snapshot values(1,'{"organization":{"id":"fixture"}}');

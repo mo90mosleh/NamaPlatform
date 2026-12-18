@@ -47,7 +47,6 @@ function destinations(data:Data) {
  const goals=loadPortfolio(data).objectives;
  return [
   ...visibleModules(data).map(({path,name})=>({path,name,type:'بخش'})),
-  {path:'/process-map',name:'نقشه فرآیندها',type:'بخش'},
   {path:'/process-governance/apqc',name:'طبقه‌بندی APQC',type:'بخش'},
   {path:'/kpis?tab=profiles',name:'شناسنامهٔ شاخص‌ها',type:'بخش'},
   {path:'/kpis?tab=power-bi',name:'داشبوردهای Power BI',type:'بخش'},
@@ -81,7 +80,11 @@ export function DashboardSearch({data}:{data:Data}){
  const [open,setOpen]=useState(false);
  const term=normalizeSearch(query.trim());
  const terms=term.split(/\s+/);
- const matches=term?destinations(data).filter(item=>{
+ const pages = [
+  { path: '/dashboard', name: 'خانه', type: 'بخش', code: 'Home صفحه اصلی داشبورد اصلی' },
+  { path: '/kpis', name: 'داشبورد شاخص‌ها', type: 'بخش', code: 'KPI' },
+ ];
+ const matches=term?[...pages, ...destinations(data).filter(item=>item.path!=='/kpis')].filter(item=>{
   const searchable=normalizeSearch([item.name,item.type,'code' in item?item.code:''].join(' '));
   return terms.every(word=>searchable.includes(word));
  })

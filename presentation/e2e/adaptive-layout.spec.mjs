@@ -72,6 +72,7 @@ async function capture(page, info, name) {
 }
 
 test('responsive route /dashboard', async ({page}, info) => {
+  test.setTimeout(60_000);
   await mountDemo(page);
   await page.goto('/#/dashboard');
   await expect(page.locator('#main-sidebar .nama-version')).toHaveText(expectedVersion);
@@ -108,7 +109,7 @@ const process = snapshot.nodes.find(node => node.kind === 'PROCESS');
 const routeCases = [
   ['/account', '.home-v6'],
   ['/architecture', '.architecture-page'],
-  ['/process-map', '.process-map'],
+  ['/process-map', '.process-workspace .table-wrap'],
   ['/processes', '.table-wrap'],
   ['/processes/' + process.id, '.process-detail-sections'],
   ['/process-governance/apqc', '.process-workspace-body'],
@@ -241,24 +242,21 @@ test('responsive KPI and OKR charts and the report dialog stay usable', async ({
   await expect(report).toHaveCount(0);
 });
 
-test('process relationship canvas fits initially and responds to a larger viewport', async ({page}, info) => {
-  // The standard viewer renders the graph; the authenticated demo renders the value chains.
-  await mountStandardViewer(page);
-  await page.setViewportSize({width: 1024, height: 600});
+test('legacy process map opens catalog and related processes retain their direction and profile links', async ({page},info)=>{
+  await mountDemo(page);
   await page.goto('/#/process-map');
-  const network = page.locator('.process-map-network');
-  await expect(network.locator('.react-flow__node').first()).toBeVisible();
-  const arrows = network.locator('.react-flow__edge-path[marker-end]');
-  await expect(arrows.first()).toBeAttached();
-  const marker = await arrows.first().getAttribute('marker-end');
-  expect(await network.evaluate((root, id) => root.querySelectorAll('marker').length > 0 &&
-    Boolean(document.getElementById(id)), /^url\(['"]?#([^'")]+)['"]?\)$/.exec(marker)?.[1])).toBe(true);
-  const short = await network.boundingBox();
-  await page.setViewportSize({width: 1536, height: 960});
-  await expect.poll(async () => (await network.boundingBox()).height).toBeGreaterThan(short.height + 160);
-  await network.getByRole('button', {name:'نمایش کل نقشه'}).click();
-  await expectNoHorizontalOverflow(page);
-  await capture(page, info, 'process-relationship-map');
+  await expect(page).toHaveURL(/#\/processes$/);
+  await expect(page.locator('.process-workspace-tabs a[href*="process-map"]')).toHaveCount(0);
+  const relation=snapshot.relations[0];
+  await page.goto('/#/processes/'+relation.source_process_id);
+  const section=page.locator('[data-section="relations"]');
+  await section.locator('summary').click();
+  await section.getByRole('button',{name:'افزودن ارتباط'}).click();
+  await expect(page.getByRole('dialog',{name:'ویرایش ارتباطات'})).toBeVisible();
+  await page.getByRole('button',{name:'انصراف',exact:true}).click();
+  await capture(page,info,'related-processes');
+  await section.locator('a[href$="'+relation.target_process_id+'"]').first().click();
+  expect(page.url().endsWith(relation.target_process_id)).toBe(true);
 });
 
 test('assistant composer stays reachable on a short phone viewport', async ({page}) => {
@@ -345,7 +343,6 @@ test('admin toolbars, goals and organization settings fit the requested viewport
     ['/organization/chart', 'ویرایش چارت', 'ویرایش چارت'],
     ['/architecture', 'ویرایش معماری', 'ویرایش معماری'],
     ['/process-governance/apqc', 'ویرایش APQC', 'ویرایش APQC'],
-    ['/process-map', 'ویرایش ارتباطات', 'ویرایش ارتباطات'],
     ['/kpis/' + snapshot.kpis[0].id, 'ویرایش شاخص', 'ویرایش شاخص'],
     ['/okr', 'تنظیمات OKR', 'تنظیمات OKR'],
   ];
@@ -361,7 +358,7 @@ test('admin toolbars, goals and organization settings fit the requested viewport
     const dialog = page.getByRole('dialog',{name:title,exact:true});
     await expect(dialog).toBeVisible();
     if (label === 'ویرایش چارت') {
-      await dialog.getByRole('button',{name:'افراد و تخصیص‌ها'}).click();
+      await dialog.getByRole('button',{name:'افراد'}).click();
       await expect(dialog.getByRole('button',{name:'افزودن شخص'})).toBeVisible();
     }
     if (label === 'ویرایش شاخص') {
@@ -483,7 +480,7 @@ test('viewer cannot open management actions', async ({page}) => {
   await mountDemo(page,false);
   for (const [url,label] of [
     ['/organization/chart','ویرایش چارت'], ['/architecture','ویرایش معماری'],
-    ['/process-governance/apqc','ویرایش APQC'], ['/process-map','ویرایش ارتباطات'],
+    ['/process-governance/apqc','ویرایش APQC'],
     ['/kpis/'+snapshot.kpis[0].id,'ویرایش شاخص'], ['/okr','تنظیمات OKR'],
     ['/kpis?tab=power-bi','افزودن داشبورد'], ['/processes/'+process.id,'ویرایش شناسنامه'],
   ]) {
@@ -1545,20 +1542,20 @@ test('chart retains wheel zoom and drag pan after closing management', async ({p
   expect(await offset(main)).toBe(initial);
 });
 
-test('short people table chains wheel and touch into the assignments dialog', async ({page}) => {
+test('people table chains wheel and touch into the chart management dialog', async ({page}) => {
   await mountDemo(page);
   await page.setViewportSize({width:1024,height:650});
   const person = snapshot.persons[0];
   const assignments = snapshot.positions.map(p => ({id:p.id,position_id:p.id,person_id:person.id}));
   await page.addInitScript(edits => localStorage.setItem('nama-demo-edits-v1', JSON.stringify(edits)),
-    {persons:[person],assignments});
+    {persons:Array.from({length:16},(_,i)=>({...person,id:i?person.id+'-'+i:person.id,display_name:person.display_name+' '+i})),assignments});
   await page.goto('/#/organization/chart');
   await page.getByRole('button', {name:'ویرایش چارت',exact:true}).click();
   const dialog = page.locator('.chart-management');
   await dialog.locator('[data-tour=tab-people]').click();
   const list = dialog.locator('.layout-table').first();
   const cells = list.locator('tbody td');
-  await expect(list.locator('tbody tr')).toHaveCount(1);
+  await expect(list.locator('tbody tr')).toHaveCount(16);
   await wheelOver(page, cells, 120);
   await expect.poll(() => offset(dialog)).toBeGreaterThan(0);
   await wheelOver(page, cells, -400);
@@ -1575,4 +1572,57 @@ test('short people table chains wheel and touch into the assignments dialog', as
   await expect.poll(() => offset(dialog)).toBeGreaterThan(0);
   expect(await offset(list)).toBe(0);
   await cdp.detach();
+});
+
+test('widget families share preset dimensions and RTL resizing commits only on release',async({page},info)=>{
+  await mountDemo(page,true,false,true);
+  await page.addInitScript(snapshot=>{
+    const links=snapshot.kpiOrgLinks.filter(l=>l.org_unit_id);
+    const subjects=links.slice(0,2).map(l=>l.org_unit_id+'::'+l.kpi_id);
+    const key='nama-demo-kpi-v110:'+snapshot.organization.id+'/demo-admin';
+    if(localStorage.getItem(key))return;
+    const widgets=['card','bar','line','combo','gauge'].map((family,i)=>({id:'review-'+i,family,a:subjects[0],...(family==='combo'?{b:subjects[1]}:{}),width:'normal',height:'normal',target:family==='combo'?'none':'manual',manual:35,theme:'forest'}));
+    const periods=subjects.flatMap((subject_id,j)=>['2025-11-22','2025-12-22','2026-01-21'].map((start,i)=>({subject_id,kpi_id:links[j].kpi_id,start,end:start,kind:'ACTUAL',revision:1,revisions:[{revision:1,value:20+i*10+j*5}]})));
+    localStorage.setItem(key,JSON.stringify({widgets,periods,revision:1}));
+  },snapshot);
+
+  await page.setViewportSize({width:1600,height:1000});
+  await page.goto('/#/kpis');
+  const cards=page.locator('.commercial-kpi-dashboard .review-resizable-card');
+  await expect(cards).toHaveCount(5);
+  const bounds=()=>cards.evaluateAll(nodes=>nodes.map(node=>[node.offsetWidth,node.offsetHeight]));
+  const original=await bounds();expect(new Set(original.map(String)).size).toBe(1);
+  const first=cards.first(), handle=first.locator('.review-resize-grip');
+  await first.hover();
+  const grip=await handle.boundingBox(),x=grip.x+9,y=grip.y+9;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-original[0][0]*.85,y+85);
+  await expect(first).toHaveAttribute('data-resize-preview',/active|aligned/);
+  const preview=await first.boundingBox();expect(preview.width).toBeGreaterThan(original[0][0]);
+  await capture(page,info,'live-resize');
+  await page.keyboard.press('Escape');await page.mouse.up();
+  expect(await bounds()).toEqual(original);
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-original[0][0]*.85,y+85);await page.mouse.up();
+  await expect(first).toHaveAttribute('data-height','tall');
+  await page.reload();await expect(first).toHaveAttribute('data-width','wide');
+  const final=await first.boundingBox();expect(final.width).toBe(preview.width);expect(final.height).toBe(preview.height);
+  await expect(cards.nth(3).locator('h2 .kp-series-title > span')).toHaveCount(2);
+  await expect(cards.nth(3).locator('svg circle title').first()).toContainText(snapshot.kpis[1].unit);
+  await capture(page,info,'aligned-dashboard');
+  await expect(cards.locator('figcaption,.kp-figure > small')).toHaveCount(0);
+  for(const width of [820,390]){await page.setViewportSize({width,height:900});await expectNoHorizontalOverflow(page);await capture(page,info,'dashboard-'+width);}
+});
+test('person editor saves selected positions together and preserves surviving assignment IDs',async({page},info)=>{
+  await mountDemo(page);await page.goto('/#/organization/chart');await page.locator('[data-tour=edit-chart]').click();
+  await page.locator('[data-tour=tab-people]').click();await page.locator('[data-tour=add-person]').click();
+  const form=page.locator('dialog.entity-dialog');await form.locator('[name=display_name]').fill('همکار آزمایشی');
+  const save=form.getByRole('button',{name:'ذخیره',exact:true});await expect(save).toBeDisabled();
+  const options=form.locator('.position-choices input');
+  await options.nth(0).check();await expect(options.nth(0)).toBeDisabled();await options.nth(1).check();
+  await capture(page,info,'multi-position-person');await save.click();await expect(form).toHaveCount(0);
+  const read=()=>page.evaluate(()=>{const data=JSON.parse(localStorage.getItem('nama-demo-edits-v1'));const person=data.persons.find(p=>p.display_name==='همکار آزمایشی');return data.assignments.filter(a=>a.person_id===person.id)});
+  const before=await read();expect(before.length).toBe(2);
+  await page.reload();await page.locator('[data-tour=edit-chart]').click();await page.locator('[data-tour=tab-people]').click();
+  await page.getByRole('row').filter({hasText:'همکار آزمایشی'}).getByRole('button',{name:'ویرایش'}).click();
+  await expect(form.locator('.position-chips button')).toHaveCount(2);await options.nth(0).uncheck();await save.click();
+  await expect(form).toHaveCount(0);expect(await read()).toEqual(before.slice(1));
 });

@@ -9,8 +9,9 @@ import type {KpiTarget} from './kpi-targets';
 import {errorMessage, go} from './ui';
 import type {Data} from './types';
 import type {CommercialKpiWidgetV4} from './demo-kpi-contract';
+import {widgetSize,pixels} from './commercial-kpi-dashboard/widget-size';
 import {Configure} from './commercial-kpi-dashboard/Configure';
-import {Chart} from './commercial-kpi-dashboard/Chart';
+import {Chart,SeriesTitle} from './commercial-kpi-dashboard/Chart';
 import {ChartOverflow} from './commercial-kpi-dashboard/ChartOverflow';
 import {ResizeHandle, ResizeOptions} from './commercial-kpi-dashboard/ResizeWidget';
 import {PeriodTargets} from './commercial-kpi-dashboard/targets';
@@ -164,20 +165,22 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
     {state.writeError&&!draft&&<p role="alert" className="alert error">{state.writeError} <button type="button" className="secondary" onClick={state.retry}>بازخوانی داشبورد</button></p>}
     {!widgets.length&&<p className="panel empty-inline">{state.allowed.length?'برای ساخت داشبورد، اولین نمودار را اضافه کنید.':'شاخص و تخصیص قابل مشاهده‌ای وجود ندارد.'}</p>}
     <PeriodTargets.Provider value={state.targets}>
-      <div ref={grid} className={'kpi-card-grid layout-card-grid review-grid'+(activeMax?' review-max':' review-grid-resized'+(widgets.some(w=>w.family==='card')?' review-grid-with-metrics':''))}>
+      <div ref={grid} className={'kpi-card-grid layout-card-grid review-grid'+(activeMax?' review-max':' review-grid-resized')}>
         {widgets.map((w,index)=>{
           if(activeMax&&w.id!==activeMax)return null;
           const a=state.allowed.find(x=>x.key===w.a), definition=state.defs.find(x=>x.id===a?.kpi);
           if(!a||!definition)return null;
+          const second=w.family==='combo'?state.defs.find(item=>item.id===w.b.split('/')[0]):undefined;
           return <section key={w.id} className={'panel kpi-monitor-card'+(w.family==='card'?' review-metric-card':'')+(!activeMax?' review-resizable-card':'')}
-            data-family={w.family} data-width={!activeMax?w.width:undefined} data-height={!activeMax?w.height:undefined}>
+            data-family={w.family} data-width={!activeMax?widgetSize(w).width:undefined} data-height={!activeMax?widgetSize(w).height:undefined}
+            style={activeMax?undefined:{height:pixels[widgetSize(w).height]}}>
             <header><KpiDrag id={w.id} disabled={!!activeMax||state.busy||widgets.length<2}
               order={widgets.map(item=>item.id).join('|')}
               drop={target=>{
                 if(!state.snapshot)return;
                 const list=reorder(state.snapshot.widgets,widgets.map(item=>item.id),w.id,target);
                 if(list!==state.snapshot.widgets){U('');void state.save(list);}
-              }}><h2>{definition.name}</h2><small>{a.label}{definition.unit&&' · '+definition.unit}</small></KpiDrag>
+              }}><h2 title={second?[definition,second].map(k=>k.name+' '+k.unit).join(' · '):definition.name}>{second?<SeriesTitle primary={definition} secondary={second} theme={w.theme}/>:definition.name}</h2><small>{a.label}{!second&&definition.unit&&' · '+definition.unit}</small></KpiDrag>
               <div className="kpi-actions">
                 <button type="button" className="icon-button" aria-label={activeMax?'بازگرداندن نمودار':'بزرگ‌نمایی نمودار'} onClick={()=>maximize(activeMax?'':w.id)}>{activeMax?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
                 <button type="button" className="icon-button" aria-label="ویرایش نمودار" disabled={state.busy} onClick={()=>D(w)}><Pencil size={16}/></button>
@@ -189,7 +192,7 @@ export function CommercialKpiDashboardV4({data,dateToolbar}:{data:Data;dateToolb
               </div>
             </header>
             {!errorDates&&<Chart w={w} defs={state.defs} rows={state.rows} okr={okr} maximized={!!activeMax} from={from||undefined} to={to||undefined}/>}
-            {!activeMax&&<ResizeHandle widget={w} update={patch=>resize(w,patch)}/>}
+            {!activeMax&&!state.busy&&<ResizeHandle widget={w} update={patch=>resize(w,patch)}/>}
           </section>;
         })}
       </div>

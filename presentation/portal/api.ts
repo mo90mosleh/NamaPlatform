@@ -4,7 +4,7 @@ import {accountRequest} from './account-lifecycle';
 import {loadDemoAccess, mayViewOkr, readDemoOkr, readMyGoals} from './demo-access';
 import {loadDemoPerson} from './DemoAccounts';
 import {demoAuth, refreshDemoAdmin, requireDemoAdmin, VIEWER_EMAIL} from './demo-auth';
-import{applyDemoEdits,updateDemoData}from'./demo-store';
+import{applyDemoEdits,updateDemoData,readEdits}from'./demo-store';
 import{loadLivePages,mutatePages}from'./pages-store';
 import type{Data,Config}from './types';
 export const ORG='a0000000-0000-4000-8000-000000000001';
@@ -37,7 +37,11 @@ async function loadDemo(data: Data) {
  const publishedKpiSeats=catalog&&scoped.user.role==='ADMIN'?new Map(data.positions.map(p=>[p.id,
    data.assignments.filter(a=>a.position_id===p.id&&data.persons.some(person=>person.id===a.person_id)).map(a=>a.person_id)
  ])):undefined;
- return applyDemoKpiV110({...scoped,chartLevels,publishedKpiSeats,...catalog,okr,myGoals:myGoals??overview});
+ const edits=readEdits();
+ // Existing browser-only organization edits stay in their original store.
+ const sharedPeople=config.demoChartShared&&scoped.user.role==='ADMIN'&&!edits.persons&&!edits.assignments
+   ? {people:new Set(data.persons.map(p=>p.id)),positions:new Set(data.positions.map(p=>p.id))}:undefined;
+ return applyDemoKpiV110({...scoped,sharedPeople,chartLevels,publishedKpiSeats,...catalog,okr,myGoals:myGoals??overview});
 }
 
 export async function loadSignedInDemo(): Promise<Data | null> {

@@ -75,6 +75,25 @@ async function mount(page, options = {}) {
     },
   };
 }
+test('Home has a single Persian name and search distinguishes the KPI dashboard', async ({page}) => {
+  await mount(page);
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('/#/dashboard');
+  await expect(page).toHaveTitle(/\| خانه$/);
+  for (const width of [1440,390]) {
+    await page.setViewportSize({width, height: 820});
+    await expect(page.getByRole('link',{name:'خانه',exact:true}).first()).toBeVisible();
+    const search=page.getByRole('searchbox',{name:'جست‌وجو در نما'});
+    for (const alias of ['خانه','Home','داشبورد اصلی']) {
+      await search.fill(alias);
+      await expect(page.locator('.dashboard-search-results a[href$="/dashboard"]')).toContainText('خانه');
+    }
+    await search.fill('داشبورد شاخص');
+    await expect(page.locator('.dashboard-search-results a[href$="/kpis"]')).toContainText('داشبورد شاخص‌ها');
+    await expect(page.locator('.dashboard-search-results a[href$="/dashboard"]')).toHaveCount(0);
+    await search.press('Escape');
+  }
+});
 const sizes = [
   [320, 800],
   [390, 844],
@@ -415,4 +434,30 @@ test('Home header reorders with touch and Cancel restores the original order', a
   expect(remote.saves()).toBe(0);
   await btn(page, 'لغو تغییرات').click();
   await expect(cards.first()).toHaveAttribute('data-widget', 'links');
+});
+
+test('Home keeps both series of the active KPI combo after the dashboard upgrade', async ({page}) => {
+  const links = snapshot.kpiOrgLinks.filter(l => l.org_unit_id).slice(0,2);
+  const subjects = links.map(l => l.org_unit_id+'::'+l.kpi_id);
+  const layout = {version:1, revision:1, widgets:[{id:'one',kind:'chart',title:'نمودار منتخب',chart:'combo-review',width:2,height:3,links:[],selected:[]}]};
+  await mount(page,{layout});
+  await page.route(url => url.origin === 'http://127.0.0.1:4173' && url.pathname === '/', async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    await route.fulfill({response,body:html.replace('"demoManagement":true','"demoManagement":true,"demoKpiV110":true')});
+  });
+  const widgets=[{id:'combo-review',family:'combo',a:subjects[0],b:subjects[1],target:'none',theme:'forest'}];
+  const periods=subjects.flatMap((subject_id,j)=>['2025-11-22','2025-12-22'].map((start,i)=>({subject_id,kpi_id:links[j].kpi_id,start,end:start,kind:'ACTUAL',revision:1,revisions:[{revision:1,value:20+i*10+j*5}]})));
+  await page.addInitScript(({key,store})=>localStorage.setItem(key,JSON.stringify(store)),{
+    key:'nama-demo-kpi-v110:'+snapshot.organization.id+'/demo-admin',store:{widgets,periods,revision:1}
+  });
+  await page.goto('/#/dashboard');
+  const chart=page.locator('[data-widget=chart]');
+  const names=links.map(l=>snapshot.kpis.find(k=>k.id===l.kpi_id).name);
+  await expect(chart.locator('.kp-series-title > span')).toHaveCount(2);
+  for(const name of names) await expect(chart.locator('.kp-series-title')).toContainText(name);
+  await expect(chart.locator('.kp-figure svg')).toBeVisible();
+  await btn(page,'بزرگ‌نمایی نمودار منتخب').click();
+  await expect(page.locator('dialog .kp-series-title > span')).toHaveCount(2);
+  await expect(page.locator('dialog .kp-figure svg')).toBeVisible();
 });

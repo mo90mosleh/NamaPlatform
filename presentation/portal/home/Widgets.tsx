@@ -19,7 +19,7 @@ import { HomeModal as Modal } from './Modal';
 import { Avatar } from '../PersonContacts';
 import { objectivePace, keyResultProgress, number } from '../okr/model';
 import { ObjectiveStatus } from '../okr/ObjectiveStatus';
-import { Chart } from '../commercial-kpi-dashboard/Chart';
+import { Chart, SeriesTitle } from '../commercial-kpi-dashboard/Chart';
 import { PeriodTargets } from '../commercial-kpi-dashboard/targets';
 import { series } from '../commercial-kpi-dashboard/model';
 import { evaluateKpiAchievement } from '../kpi-targets';
@@ -57,8 +57,12 @@ export function SourceChart({
   const s = source.value,
     w = s.widgets.find((w) => w.id === id);
   if (!w) return <p>نمودار انتخاب نشده، حذف شده یا دیگر در دسترس نیست.</p>;
+  const primary = s.defs.find(d => d.id === w.a.split('/')[0]);
+  const secondary = w.family === 'combo' ? s.defs.find(d => d.id === w.b.split('/')[0]) : undefined;
+  if (!primary || (w.family === 'combo' && !secondary)) return <p>نمودار در دسترس نیست.</p>;
   return (
     <PeriodTargets.Provider value={s.targets}>
+      <div className="home-series"><SeriesTitle primary={primary} secondary={secondary} theme={w.theme}/></div>
       <Chart w={w} defs={s.defs} rows={s.rows} okr={data.okr?.portfolio} maximized={maximized} />
     </PeriodTargets.Provider>
   );

@@ -1,6 +1,6 @@
 # Home V6 review
 
-The Demo Home at /dashboard uses the existing shell, date, search, contact avatars, OKR calculations and KPI chart renderers. Its components and preference adapter live in presentation/portal/home. The application version remains 1.1.1.
+The Demo Home at /dashboard uses the existing shell, date, search, contact avatars, OKR calculations and KPI chart renderers. Its components and preference adapter live in presentation/portal/home. The user-facing name is «خانه». The /dashboard URL remains stable in version 1.2.0.
 
 ## Deployment prerequisite
 

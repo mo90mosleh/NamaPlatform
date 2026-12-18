@@ -56,7 +56,7 @@ export function useCharts(data: Data) {
       } catch {
         if (active && serial === request) {
           loaded.current = null;
-          E('دریافت نمودارهای داشبورد انجام نشد.');
+          E('دریافت نمودارهای داشبورد شاخص‌ها انجام نشد.');
         }
       }
     };
@@ -76,7 +76,8 @@ export function useCharts(data: Data) {
     scoped?.widgets.map((w) => ({
       id: w.id,
       name:
-        (scoped.defs.find((d) => d.id === w.a.split('/')[0])?.name ?? '') +
+        [w.a, ...(w.family === 'combo' ? [w.b] : [])]
+          .map(key => scoped.defs.find(d => d.id === key.split('/')[0])?.name).filter(Boolean).join(' و ') +
         ' · ' +
         (scoped.allowed.find((a) => a.key === w.a)?.label ?? ''),
     })) ??

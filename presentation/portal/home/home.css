@@ -517,3 +517,11 @@
 .home-card[data-drop='true'] {
   outline: 2px solid #8ca69a;
 }
+
+.home-series { font-size: .82rem; padding-block: 4px; line-height: 1.65; }
+.home-series .kp-series-title > span { white-space: nowrap; }
+.home-card[data-widget='chart'] .home-body { display: flex; flex-direction: column; }
+.home-card[data-widget='chart'] .home-body > .icon-button { align-self: flex-end; flex-shrink: 0; }
+.home-body .kp-figure, .home-dialog .kp-figure { margin: 0; min-height: 0; flex: 1; }
+.home-body .kp-figure svg, .home-dialog .kp-figure svg { display: block; min-height: 110px; }
+.home-body .kp-figure text, .home-dialog .kp-figure text { font: 10px Vazirmatn, sans-serif; fill: var(--ink); }
