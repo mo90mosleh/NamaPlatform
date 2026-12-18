@@ -29,6 +29,13 @@ type Props = {
   from?: string;
   to?: string;
 };
+export function SeriesTitle({primary, secondary, theme}: {primary:Definition; secondary?:Definition; theme?:string}) {
+  if (!secondary) return <>{primary.name}{primary.unit && ' (' + primary.unit + ')'}</>;
+  const palette = chartPalettes[normalizedChartPalette(theme)];
+  return <span className="kp-series-title">{[primary,secondary].map((k,i)=>
+    <span key={i} title={k.name + ' ' + k.unit}><i aria-hidden="true" style={{background:i?palette.line:palette.bar}}/>{k.name}{k.unit&&' ('+k.unit+')'}</span>
+  )}</span>;
+}
 export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
   const targets = useContext(PeriodTargets);
   const plot = useRef<SVGSVGElement>(null);
@@ -207,7 +214,7 @@ export function Chart({ w, defs, rows, okr, from, to, maximized }: Props) {
         ref={plot}
         viewBox={`0 0 ${frame.width} ${bottom + 26}`}
         role="img"
-        aria-label={d.name + ' · ' + d.frequency}
+        aria-label={(combo && other ? [d,other].map(k=>k.name+' '+k.unit).join(' · ') : d.name) + ' · ' + d.frequency}
         direction="ltr"
       >
         {[0, 0.5, 1].map((f) => (
