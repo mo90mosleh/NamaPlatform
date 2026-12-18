@@ -61,7 +61,8 @@ console.log(`Responsive cases cover ${routes.size} exact routes and ${prefixes.s
 
 const tourMissing=JSON.parse(execFileSync(process.execPath,['--import','tsx','--input-type=module','-e',
   "import {hasTour} from './portal/tour-steps.ts';console.log(JSON.stringify(JSON.parse(process.argv[1]).filter(p=>!hasTour(p))))",
-  JSON.stringify([...routes,...Array.from(prefixes,p=>p+'example')])],{encoding:'utf8'}));
+  JSON.stringify([...routes,...Array.from(prefixes,p=>p+'example')].filter(path=>path!=='/process-map')) // Legacy redirect has no UI to tour.
+],{encoding:'utf8'}));
 assert.deepEqual(tourMissing,[], 'Register a tour for every route.');
 
 // Compare registry selectors to production component sources, including composed classes.
