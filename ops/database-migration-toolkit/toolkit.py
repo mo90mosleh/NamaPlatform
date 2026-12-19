@@ -74,7 +74,7 @@ def credentials(host, port, user, database, password):
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
-def checked_process(command, *, env=None, data=None, output=None):
+def checked_process(command, *, env=None, data=None, output=None, private_error=None):
     """No connection/password/SQL command is echoed. Errors stay private to caller."""
     with contextlib.ExitStack() as stack:
         source=stack.enter_context(data.open("rb")) if isinstance(data,Path) else None
@@ -82,6 +82,10 @@ def checked_process(command, *, env=None, data=None, output=None):
         result = subprocess.run(command, env=env, **options,
                                 stdout=subprocess.PIPE if output is None else output, stderr=subprocess.PIPE)
     if result.returncode:
+        if private_error is not None:
+            private_error.write_bytes(result.stderr)
+            if os.name != "nt":
+                private_error.chmod(0o600)
         # Classify, never echo: stderr may contain credentials, SQL or row values.
         raw=result.stderr.lower()
         for token,message in [
@@ -317,13 +321,34 @@ def capture(client, root, project, transport, attachments=None, temporary_role=N
         checksums(root)
     return manifest
 
+# On 2026-12-19, read-only catalog joins verified these two physical objects
+# belong exclusively to vault.secrets on BOTH hosted project refs.
+# Historical inventories included them because pg_describe_object's schema
+# filter did not recognize internal pg_toast objects. This is intentionally
+# not a general rule for arbitrary pg_toast objects or other projects.
+REVIEWED_VAULT_TOAST = frozenset({
+    "toast table pg_toast.pg_toast_16608",
+    "index pg_toast.pg_toast_16608_index",
+})
+
+def vault_dependency_blockers(manifest, meta):
+    dependents = set(meta["vault_external_dependents"])
+    known_project = (manifest.get("project") in PROJECTS and
+                     manifest.get("project_ref") == PROJECTS[manifest["project"]])
+    vault_empty = any(t["schema"]=="vault" and t["table"]=="secrets" and t["count"]==0 for t in meta["tables"])
+    registered = any(t["schema"]=="vault" and t["table"]=="secrets" and t["extension"]=="supabase_vault"
+                     for t in meta.get("extension_tables", []))
+    if known_project and vault_empty and registered and dependents == REVIEWED_VAULT_TOAST:
+        return set()
+    return dependents
+
 def compatible_toc(root, skip_vault):
-    verify(root)
+    manifest=verify(root)
     meta=json.loads((root/"inventory.json").read_text(encoding="utf-8"))
     lines=(root/"archive.toc").read_text(encoding="utf-8").splitlines()
     if not skip_vault:
         return "\n".join(lines)+"\n", []
-    if meta["vault_external_dependents"] or meta["vault_text_references"]:
+    if vault_dependency_blockers(manifest, meta) or meta["vault_text_references"]:
         raise Failure("Vault dependency evidence blocks removal. Preserve the original and resolve dependencies explicitly.")
     if any(t["schema"]=="vault" and t["count"] for t in meta["tables"]):
         raise Failure("Vault is not empty. Refusing compatibility omission.")
@@ -338,8 +363,8 @@ def compatible_toc(root, skip_vault):
             lines[i]="; compatibility omission: "+line
     return "\n".join(lines)+"\n",removed
 
-def docker(*args, data=None, output=None):
-    return checked_process(["docker"]+list(args),data=data,output=output)
+def docker(*args, data=None, output=None, private_error=None):
+    return checked_process(["docker"]+list(args),data=data,output=output,private_error=private_error)
 
 class LabClient:
     """Only a container created and labeled by this toolkit. No network target parameter."""
@@ -350,8 +375,8 @@ class LabClient:
         if label!="true" or ports not in ("null","{}") or network!="none":
             raise Failure("Not an isolated, unexposed migration rehearsal container.")
         self.container=container
-    def run(self,tool,args,data=None,output=None):
-        return docker("exec","-i","-u","postgres",self.container,tool,*args,data=data,output=output)
+    def run(self,tool,args,data=None,output=None,private_error=None):
+        return docker("exec","-i","-u","postgres",self.container,tool,*args,data=data,output=output,private_error=private_error)
     def sql(self,sql,snapshot=None):
         result=self.run("psql",["-X","-qAt","-v","ON_ERROR_STOP=1","-d","postgres"],data=sql.encode())
         return result.decode().strip()
@@ -370,6 +395,18 @@ def reconcile(before,after, omitted=()):
     return {"data_match":not differences,"differences":differences,"rls_flags_match":bsec==asec,
             "policies_match":sorted(json.dumps(p,sort_keys=True) for p in before["policies"])==sorted(json.dumps(p,sort_keys=True) for p in after["policies"]),
             "grants_and_owners_replayed":False}
+
+def create_policy_role_stubs(lab, meta):
+    # Policies refer to role names even with pg_restore --no-privileges.
+    # No source roles.sql, grants, membership, password, login or bypass is replayed.
+    expected = {role for policy in meta["policies"] for role in policy["roles"]} - {"public", "PUBLIC"}
+    existing = set(json.loads(lab.sql("SELECT coalesce(json_agg(rolname),'[]') FROM pg_roles")))
+    missing = sorted(expected-existing)
+    for role in missing:
+        if role.startswith("pg_") or not role or "\x00" in role:
+            raise Failure("Unrecognized policy role for isolated restore.")
+        lab.sql("CREATE ROLE "+ident(role)+" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
+    return missing
 
 def rehearse(root, output, skip_vault=False):
     manifest=verify(root)
@@ -396,13 +433,19 @@ def rehearse(root, output, skip_vault=False):
                 time.sleep(1)
         else:
             raise Failure("Local PostgreSQL did not become ready.")
+        before=json.loads((root/"inventory.json").read_text(encoding="utf-8"))
+        report["policy_role_stubs"]=create_policy_role_stubs(lab,before)
+        report["phase"]="restore"
+        write_json(output/"rehearsal.json",report)
         # No privileged role replay. Missing extension/role requirements produce a real failure.
         for filename in ("database.dump",):
             docker("cp",str(root/filename),container+":/tmp/"+filename)
         docker("cp",str(output/"restore.toc"),container+":/tmp/restore.toc")
         docker("exec",container,"chown","postgres:postgres","/tmp/database.dump","/tmp/restore.toc")
         lab.run("pg_restore",["--single-transaction","--exit-on-error","--no-owner","--no-privileges",
-                             "--no-tablespaces","--use-list=/tmp/restore.toc","--dbname=postgres","/tmp/database.dump"])
+                             "--no-tablespaces","--use-list=/tmp/restore.toc","--dbname=postgres","/tmp/database.dump"],
+                private_error=output/"restore-stderr.private.txt")
+        report["phase"]="reconcile"
         after=inventory(lab)
         write_json(output/"restored-inventory.json",after)
         before=json.loads((root/"inventory.json").read_text(encoding="utf-8"))
@@ -411,6 +454,7 @@ def rehearse(root, output, skip_vault=False):
         if not all(result[k] for k in ("data_match","rls_flags_match","policies_match")):
             raise Failure("Restored data or policies differ. See the private reconciliation report.")
         report["complete"]=True
+        report["phase"]="complete"
         report["validated"]="data, row fingerprints, policy definitions and RLS flags; not hosted Auth runtime or original ACL replay"
     finally:
         report["finished_at"]=stamp()
