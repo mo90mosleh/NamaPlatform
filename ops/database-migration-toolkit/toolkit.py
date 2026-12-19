@@ -462,6 +462,31 @@ def rehearse(root, output, skip_vault=False):
         checksums(output)
     return report
 
+def classify_rassan_scope(schema_rows, plan):
+    """Fail closed on every unreviewed tenant column, including other schemas."""
+    allowed={("public", table) for table in plan["organization_tables"]}
+    deferred={tuple(name.split(".", 1)): reason
+              for name, reason in plan.get("deferred_scoped_tables", {}).items()}
+    if allowed.intersection(deferred):
+        raise Failure("Overlapping staging and deferred scope plan.")
+    present=set()
+    held={}
+    unknown=[]
+    for row in schema_rows:
+        key=(row["schema"],row["table"])
+        if row["column"]!="organization_id":
+            unknown.append(".".join((*key,row["column"])))
+        elif key in allowed:
+            present.add(key[1])
+        elif key in deferred:
+            held[key]=deferred[key]
+        else:
+            unknown.append(".".join((*key,row["column"])))
+    if unknown:
+        raise Failure("Unmapped tenant columns: "+", ".join(sorted(set(unknown)))+
+                      ". No derived artifact is accepted.")
+    return present,held
+
 def derive(root, rehearsal, output):
     """Prune only a verified local clone, never the source or original backup."""
     verify(root)
@@ -486,18 +511,19 @@ def derive(root, rehearsal, output):
     schema_rows=json.loads(lab.sql("""select coalesce(json_agg(json_build_object('schema',table_schema,'table',table_name,'column',column_name)),'[]')
  from information_schema.columns where column_name in ('organization_id','org_id')
  and table_schema not in ('pg_catalog','information_schema')"""))
-    if any(r["schema"]!="public" or r["column"]!="organization_id" for r in schema_rows):
-        raise Failure("Unmapped tenant columns exist. Extend the reviewed scope plan; no derived artifact is accepted.")
-    allowed=set(plan["organization_tables"])
-    if any(r["table"] not in allowed for r in schema_rows):
-        raise Failure("Unmapped organization table exists. Review the inventory before deriving.")
+    present,held=classify_rassan_scope(schema_rows,plan)
     # A target-only export is safer than mutating foreign-key graphs or cascading deletes.
-    present={r["table"] for r in schema_rows}
     if "organizations" not in set(t["table"] for t in inventory(lab)["tables"] if t["schema"]=="public"):
         raise Failure("Expected normalized Rassan organizations schema is missing.")
     orgs=json.loads(lab.sql("select coalesce(json_agg(id::text),'[]') from public.organizations"))
     if REAL_ORG not in orgs or any(o not in (REAL_ORG,EXCLUDED_ORG) for o in orgs):
         raise Failure("Unexpected organization scope. No automatic exclusion is safe.")
+    deferred_rows=[]
+    for (schema,table),reason in sorted(held.items()):
+        count=int(lab.sql("select count(*) from "+ident(schema)+"."+ident(table)+
+                          " where organization_id='"+REAL_ORG+"'::uuid"))
+        deferred_rows.append({"schema":schema,"table":table,"selected_org_count":count,
+                              "reason":reason,"preserved_in_original":True})
     rows=[]
     for table in sorted(present|{"organizations"}):
         column="id" if table=="organizations" else "organization_id"
@@ -511,9 +537,10 @@ def derive(root, rehearsal, output):
     # Those stay in the original recovery archive and require a commercial identity mapping.
     write_json(output/"migration-manifest.json",{
         "format":1,"organization_id":REAL_ORG,"excluded_organization_id":EXCLUDED_ORG,
-        "original_database_sha256":original_hash,"tables":rows,"complete":False,
+        "original_database_sha256":original_hash,"tables":rows,"deferred_scoped_tables":deferred_rows,"complete":False,
         "purpose":"tenant application-data staging, NOT a production-ready commercial database",
-        "remaining":["Map unscoped/indirect tables, JSON snapshots and Auth UUID/identities against the commercial integration.",
+        "remaining":["Map unscoped/indirect tables, JSON snapshots, deferred account authorization and Auth UUID/identities against the commercial integration.",
+                     "Review historical import lineage (including indirect runs) separately if needed; do not migrate old sessions.",
                      "Load through a reviewed target-schema mapping. No bulk production restore is provided."]})
     checksums(output)
 

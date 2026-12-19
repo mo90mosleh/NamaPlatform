@@ -1,7 +1,5 @@
 {
   "organization_tables": [
-    "users",
-    "sessions",
     "org_units",
     "positions",
     "persons",
@@ -24,7 +22,16 @@
     "raci_rows",
     "authority_rows",
     "kpi_data_requirements",
-    "kpi_measurements"
+    "kpi_measurements",
+    "process_training_videos"
   ],
-  "note": "Unknown organization tables or embedded excluded IDs halt derivation. This is a staging export, not a commercial importer."
+  "note": "Exact reviewed schema.table and organization_id only. Unknown tenant columns and embedded excluded IDs halt derivation. Deferred tables remain in original archive; staging is not a commercial importer.",
+  "deferred_scoped_tables": {
+    "public.users": "Legacy account records include password hashes; reconcile identities and authorization separately from the original backup.",
+    "public.sessions": "Legacy session token hashes; never transfer active sessions to a new deployment.",
+    "portal_auth.owner_emails": "Owner email authorization requires reviewed commercial account mapping.",
+    "rassan_import.batches": "Historical importer batches and embedded snapshots preserved in original backup; not operational staging.",
+    "rassan_import.changes": "Historical importer change snapshots preserved in original backup; not operational staging.",
+    "rassan_import.registry": "Historical importer lineage preserved in original backup; not operational staging."
+  }
 }
